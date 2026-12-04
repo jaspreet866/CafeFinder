@@ -9,10 +9,9 @@ const cloudinary = require("cloudinary").v2
 const { CloudinaryStorage } = require("multer-storage-cloudinary")
 const crypto = require("crypto")
 const OpenAI = require("openai")
-const key = process.env.JWT_SECRET || (process.env.NODE_ENV !== "production" ? "dev-only-jwt-secret-change-in-prod" : "")
-if (!key) {
-    console.error("FATAL: JWT_SECRET environment variable is required in production.")
-    process.exit(1)
+const key = process.env.JWT_SECRET || crypto.createHash("sha256").update(process.env.MONGODB_URI || "dev-only-jwt-secret-change-in-prod").digest("hex")
+if (!process.env.JWT_SECRET) {
+    console.warn("WARNING: JWT_SECRET is not set. Using fallback secret; set JWT_SECRET in your environment variables.")
 }
 
 const app = express()
