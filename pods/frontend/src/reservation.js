@@ -32,8 +32,16 @@ export const Reserve = () => {
     const [placename, setplacename] = useState(targetPlace)
     const [submitting, setSubmitting] = useState(false)
 
+    const todayDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+        .toISOString()
+        .split("T")[0]
+
     const reserve = async (e) => {
         e.preventDefault()
+        if (date < todayDate) {
+            showError("Invalid Date", "Please select today or a future date.")
+            return
+        }
         setSubmitting(true)
 
         const finalPlaceName = placename || targetPlace || "General Table"
@@ -199,6 +207,7 @@ export const Reserve = () => {
                                         <input
                                             className="form-control"
                                             type="date"
+                                            min={todayDate}
                                             value={date}
                                             required
                                             onChange={(e) => setdate(e.target.value)}

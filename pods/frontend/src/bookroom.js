@@ -24,6 +24,17 @@ export const BookRoom = () => {
     const [allPlaces, setAllPlaces] = useState([]);
     const [submitting, setSubmitting] = useState(false);
 
+    const todayDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+        .toISOString()
+        .split("T")[0];
+
+    const getNextDay = (dateStr) => {
+        if (!dateStr) return todayDate;
+        const d = new Date(`${dateStr}T00:00:00`);
+        d.setDate(d.getDate() + 1);
+        return d.toISOString().split("T")[0];
+    };
+
     useEffect(() => {
         const fetchPlaces = async () => {
             try {
@@ -54,6 +65,14 @@ export const BookRoom = () => {
 
     const bookRoom = async (e) => {
         e.preventDefault();
+        if (checkin < todayDate) {
+            showError("Invalid Check-In Date", "Check-in date cannot be in the past.");
+            return;
+        }
+        if (checkout <= checkin) {
+            showError("Invalid Check-Out Date", "Check-out date must be after the check-in date.");
+            return;
+        }
         setSubmitting(true);
         try {
             const finalPlaceName = placename || queryPlaceName || "Grand Workspace Hotel";
@@ -229,9 +248,16 @@ export const BookRoom = () => {
                                         <input
                                             className="form-control"
                                             type="date"
+                                            min={todayDate}
                                             value={checkin}
                                             required
-                                            onChange={(e) => setCheckIn(e.target.value)}
+                                            onChange={(e) => {
+                                                const nextCheckIn = e.target.value;
+                                                setCheckIn(nextCheckIn);
+                                                if (checkout && checkout <= nextCheckIn) {
+                                                    setCheckOut("");
+                                                }
+                                            }}
                                         />
                                     </div>
 
@@ -240,6 +266,7 @@ export const BookRoom = () => {
                                         <input
                                             className="form-control"
                                             type="date"
+                                            min={checkin ? getNextDay(checkin) : todayDate}
                                             value={checkout}
                                             required
                                             onChange={(e) => setCheckOut(e.target.value)}

@@ -10,13 +10,22 @@ const getBaseOptions = () => {
   }
 }
 
-export const showSuccess = (title, text = "") => {
+export const showToast = (icon, title, text = "") => {
   return Swal.fire({
     ...getBaseOptions(),
-    icon: "success",
+    toast: true,
+    position: "top-end",
+    showConfirmButton: false,
+    timer: 2600,
+    timerProgressBar: true,
+    icon,
     title,
     text
   })
+}
+
+export const showSuccess = (title, text = "") => {
+  return showToast("success", title, text)
 }
 
 export const showError = (title, text = "") => {
@@ -38,10 +47,5 @@ export const showWarning = (title, text = "") => {
 }
 
 export const showInfo = (title, text = "") => {
-  return Swal.fire({
-    ...getBaseOptions(),
-    icon: "info",
-    title,
-    text
-  })
+  return showToast("info", title, text)
 }

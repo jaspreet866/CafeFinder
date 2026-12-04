@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Rating } from "react-simple-star-rating"
 import AOS from "aos"
-import { showInfo } from "./alerts"
 import { MapView } from "./mapview"
 import { getApiUrl } from "./apiConfig"
 
@@ -38,6 +37,8 @@ export const Main = () => {
     const [data, setd] = useState([])
     const [d3, setd3] = useState([])
     const [d4, setd4] = useState([])
+    const [loadingPlaces, setLoadingPlaces] = useState(true)
+    const [loadingCategories, setLoadingCategories] = useState(true)
     const carouselRef = useRef(null)
 
     useEffect(() => {
@@ -63,6 +64,7 @@ export const Main = () => {
 
 
     const show = async () => {
+        setLoadingPlaces(true)
         try {
             const result = await fetch(getApiUrl("/api/showplace"), {
                 method: "get"
@@ -70,14 +72,13 @@ export const Main = () => {
             if (result) {
                 const res = await result.json()
                 if (res.statuscode === 1) {
-                    setd(res.data)
-                }
-                else {
-                    showInfo("No Places Found", "Please check again after places are added.")
+                    setd(res.data || [])
                 }
             }
         } catch (e) {
             console.error(e)
+        } finally {
+            setLoadingPlaces(false)
         }
     }
 
@@ -89,10 +90,7 @@ export const Main = () => {
             if (result) {
                 const res = await result.json()
                 if (res.statuscode === 1) {
-                    setd3(res.data)
-                }
-                else {
-                    showInfo("No Gaming Cafes Found", "Please check again later.")
+                    setd3(res.data || [])
                 }
             }
         } catch (e) {
@@ -101,6 +99,7 @@ export const Main = () => {
     }
 
     const show4 = async () => {
+        setLoadingCategories(true)
         try {
             const result = await fetch(getApiUrl("/api/getcat"), {
                 method: "get"
@@ -108,14 +107,13 @@ export const Main = () => {
             if (result) {
                 const res = await result.json()
                 if (res.statuscode === 1) {
-                    setd4(res.data)
-                }
-                else {
-                    showInfo("No Categories Found", "Categories will appear here once they are added.")
+                    setd4(res.data || [])
                 }
             }
         } catch (e) {
             console.error(e)
+        } finally {
+            setLoadingCategories(false)
         }
     }
     const renderPlaceCard = (a, index) => (
@@ -302,7 +300,16 @@ export const Main = () => {
                     <h1>Find by Choice</h1>
                 </div>
                 <div className="row g-4">
-                    {
+                    {loadingCategories ? (
+                        Array.from({ length: 3 }).map((_, idx) => (
+                            <div className="col-sm-6 col-6 col-lg-4" key={`cat-skel-${idx}`}>
+                                <div className="skeleton-card h-100">
+                                    <div className="skeleton-box mb-3" style={{ height: "160px" }}></div>
+                                    <div className="skeleton-box mx-auto" style={{ height: "20px", width: "60%" }}></div>
+                                </div>
+                            </div>
+                        ))
+                    ) : d4.length > 0 ? (
                         d4.map((a, index) =>
                             <div className=" col-sm-6 col-6 col-lg-4" key={a._id} data-aos="zoom-in-up" data-aos-delay={(index % 3) * 90}>
                                 <Link className="category-card" to={`/category?id=${a._id}`}>
@@ -311,7 +318,13 @@ export const Main = () => {
                                 </Link>
                             </div>
                         )
-                    }
+                    ) : (
+                        <div className="col-12">
+                            <div className="text-center text-muted py-4">
+                                Categories will appear here once they are added.
+                            </div>
+                        </div>
+                    )}
                 </div>
 
             </div>
@@ -324,7 +337,30 @@ export const Main = () => {
                     <h1>Newly Added Places</h1>
                 </div>
                 <div className="row g-4">
-                    {data.map(renderPlaceCard)}
+                    {loadingPlaces ? (
+                        Array.from({ length: 6 }).map((_, idx) => (
+                            <div className="col-12 col-sm-6 col-lg-4" key={`place-skel-${idx}`}>
+                                <div className="skeleton-card h-100">
+                                    <div className="skeleton-box mb-3" style={{ height: "190px" }}></div>
+                                    <div className="skeleton-box mb-2" style={{ height: "16px", width: "45%" }}></div>
+                                    <div className="skeleton-box mb-2" style={{ height: "22px", width: "75%" }}></div>
+                                    <div className="skeleton-box mb-3" style={{ height: "14px", width: "90%" }}></div>
+                                    <div className="d-flex gap-2">
+                                        <div className="skeleton-box flex-fill" style={{ height: "32px" }}></div>
+                                        <div className="skeleton-box flex-fill" style={{ height: "32px" }}></div>
+                                    </div>
+                                </div>
+                            </div>
+                        ))
+                    ) : data.length > 0 ? (
+                        data.map(renderPlaceCard)
+                    ) : (
+                        <div className="col-12">
+                            <div className="text-center text-muted py-4">
+                                No places listed yet. Check back soon!
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </section>

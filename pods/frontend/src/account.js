@@ -254,27 +254,51 @@ export const Account = () => {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {reservations.map((res) => (
-                                                    <tr key={res._id}>
-                                                        <td><strong>{res.Placename || "General Table"}</strong></td>
-                                                        <td>{res.Date}</td>
-                                                        <td>{res.TimeSlot || "12:00 PM - 02:00 PM"}</td>
-                                                        <td>{res.Guests} Guests</td>
-                                                        <td>
-                                                            <span className={`badge ${res.Status === "Confirmed" ? "text-bg-success" : "text-bg-warning"}`}>
-                                                                {res.Status || "Pending"}
-                                                            </span>
-                                                        </td>
-                                                        <td className="text-end">
-                                                            <button
-                                                                className="btn btn-outline-danger btn-sm"
-                                                                onClick={() => handleCancelReservation(res._id)}
-                                                            >
-                                                                Cancel
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))}
+                                                {reservations.map((res) => {
+                                                    const status = res.Status || "Pending";
+                                                    const isConfirmed = status === "Confirmed";
+                                                    const isDeclined = status === "Declined" || status === "Cancelled";
+                                                    const badgeClass = isConfirmed
+                                                        ? "text-bg-success"
+                                                        : isDeclined
+                                                        ? "text-bg-danger"
+                                                        : "text-bg-warning";
+
+                                                    return (
+                                                        <tr key={res._id}>
+                                                            <td><strong>{res.Placename || "General Table"}</strong></td>
+                                                            <td>{res.Date}</td>
+                                                            <td>{res.TimeSlot || "12:00 PM - 02:00 PM"}</td>
+                                                            <td>{res.Guests} Guests</td>
+                                                            <td>
+                                                                <span className={`badge ${badgeClass}`}>
+                                                                    {status}
+                                                                </span>
+                                                                <div className="d-flex align-items-center gap-1 mt-1" style={{ fontSize: "0.72rem" }}>
+                                                                    <span className="text-success fw-semibold">Requested</span>
+                                                                    <span className="text-muted">→</span>
+                                                                    <span className={
+                                                                        isConfirmed
+                                                                            ? "text-success fw-semibold"
+                                                                            : isDeclined
+                                                                            ? "text-danger fw-semibold"
+                                                                            : "text-warning fw-semibold"
+                                                                    }>
+                                                                        {isConfirmed ? "Confirmed" : isDeclined ? status : "Awaiting Owner"}
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="text-end">
+                                                                <button
+                                                                    className="btn btn-outline-danger btn-sm"
+                                                                    onClick={() => handleCancelReservation(res._id)}
+                                                                >
+                                                                    Cancel
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
                                             </tbody>
                                         </table>
                                     </div>

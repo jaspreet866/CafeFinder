@@ -2,12 +2,12 @@ import { useContext, useEffect, useState } from "react";
 import { FaMoon, FaSun } from "react-icons/fa";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Context } from "./usecontext";
-import { authFetch } from "./apiConfig";
-import Swal from "sweetalert2";
+import { authFetch, clearAuthSession } from "./apiConfig";
+import { showSuccess } from "./alerts";
 
 export const Header = () => {
     const [darkMode, setDarkMode] = useState(() => localStorage.getItem("theme") === "dark");
-    const { id, setid, utype, mail } = useContext(Context);
+    const { id, setid, setmail, setutype, utype, mail } = useContext(Context);
     const [pendingCount, setPendingCount] = useState(0);
     const navigate = useNavigate();
     const location = useLocation();
@@ -53,14 +53,12 @@ export const Header = () => {
     };
 
     const handleLogout = () => {
-        localStorage.removeItem("data");
-        setid("")
-        Swal.fire({
-            icon:"success",
-            title:"Logout",
-            text:"You Have Successfully Logout From Your Account"
-        })
-        navigate("/login")
+        clearAuthSession();
+        setid("");
+        setmail("");
+        setutype("");
+        showSuccess("Signed out", "You have logged out of your account.");
+        navigate("/login");
     }
     return (
         <>
