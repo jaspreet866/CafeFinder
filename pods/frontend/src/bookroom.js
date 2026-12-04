@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { showError, showSuccess } from "./alerts";
-import { getApiUrl } from "./apiConfig";
+import { authFetch } from "./apiConfig";
 import { Context } from "./usecontext";
 import { FaBed, FaHotel, FaCalendarAlt } from "react-icons/fa";
 
@@ -27,7 +27,7 @@ export const BookRoom = () => {
     useEffect(() => {
         const fetchPlaces = async () => {
             try {
-                const res = await fetch(getApiUrl("/api/place"));
+                const res = await authFetch("/api/place");
                 const data = await res.json();
                 if (data.statuscode === 1 && Array.isArray(data.data)) {
                     setAllPlaces(data.data);
@@ -57,7 +57,7 @@ export const BookRoom = () => {
         setSubmitting(true);
         try {
             const finalPlaceName = placename || queryPlaceName || "Grand Workspace Hotel";
-            const result = await fetch(getApiUrl("/api/hotel"), {
+            const result = await authFetch("/api/hotel", {
                 method: "post",
                 body: JSON.stringify({
                     name,

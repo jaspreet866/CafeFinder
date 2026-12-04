@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { FaBriefcase, FaCalendarAlt, FaWifi } from "react-icons/fa"
 import { showError, showSuccess } from "./alerts"
-import { getApiUrl } from "./apiConfig"
+import { authFetch } from "./apiConfig"
 
 export const CoworkingSpaces = () => {
 
@@ -13,7 +13,7 @@ const [type,settype]=useState("")
 const add=async(e)=>{
     e.preventDefault()
     try {
-        const result=await fetch(getApiUrl("/api/cowork"),{
+        const result=await authFetch("/api/cowork",{
             method:"post",
             body:JSON.stringify({name,email,phone,type}),
             headers:{"Content-type":"application/json;charset=UTF-8"}

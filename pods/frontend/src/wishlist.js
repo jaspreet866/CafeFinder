@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Context } from "./usecontext";
 import { showSuccess, showError } from "./alerts";
-import { getApiUrl } from "./apiConfig";
+import { authFetch } from "./apiConfig";
 import { FaTrash, FaMapMarkerAlt, FaHeart, FaExternalLinkAlt } from "react-icons/fa";
 import Swal from "sweetalert2";
 
@@ -14,7 +14,7 @@ export const Wishlist = () => {
     const show = useCallback(async () => {
         try {
             setLoading(true);
-            const result = await fetch(getApiUrl(`/api/favourite/${id}`), {
+            const result = await authFetch(`/api/favourite/${id}`, {
                 method: "get"
             });
             if (result) {
@@ -53,7 +53,7 @@ export const Wishlist = () => {
 
         if (confirm.isConfirmed) {
             try {
-                const res = await fetch(getApiUrl(`/api/wishlist/${itemId}`), {
+                const res = await authFetch(`/api/wishlist/${itemId}`, {
                     method: "delete"
                 });
                 const data = await res.json();

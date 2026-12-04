@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { showError } from "./alerts";
 import Swal from "sweetalert2";
 import { Rating } from "react-simple-star-rating";
-import { getApiUrl } from "./apiConfig";
+import { authFetch } from "./apiConfig";
 import { 
     FaUsers, 
     FaStore, 
@@ -74,7 +74,7 @@ export const Admin = () => {
 
     const show = async () => {
         try {
-            const result = await fetch(getApiUrl("/api/getusers"));
+            const result = await authFetch("/api/getusers");
             if (result.ok) {
                 const res = await result.json();
                 if (res.statuscode === 1) {
@@ -89,7 +89,7 @@ export const Admin = () => {
 
     const show2 = async () => {
         try {
-            const result = await fetch(getApiUrl("/api/showplace"));
+            const result = await authFetch("/api/showplace");
             if (result.ok) {
                 const res = await result.json();
                 if (res.statuscode === 1) {
@@ -104,7 +104,7 @@ export const Admin = () => {
 
     const show3 = async () => {
         try {
-            const result = await fetch(getApiUrl("/api/reservations"));
+            const result = await authFetch("/api/reservations");
             if (result.ok) {
                 const res = await result.json();
                 if (res.statuscode === 1) {
@@ -119,7 +119,7 @@ export const Admin = () => {
 
     const show4 = async () => {
         try {
-            const result = await fetch(getApiUrl("/api/allreviews"));
+            const result = await authFetch("/api/allreviews");
             if (result.ok) {
                 const res = await result.json();
                 if (res.statuscode === 1) {
@@ -134,7 +134,7 @@ export const Admin = () => {
 
     const show5 = async () => {
         try {
-            const result = await fetch(getApiUrl("/api/getcat"));
+            const result = await authFetch("/api/getcat");
             if (result.ok) {
                 const res = await result.json();
                 if (res.statuscode === 1) {
@@ -150,7 +150,7 @@ export const Admin = () => {
 
     const updateReservationStatus = async (id, status) => {
         try {
-            const result = await fetch(getApiUrl("/api/updatereservationstatus"), {
+            const result = await authFetch("/api/updatereservationstatus", {
                 method: "post",
                 body: JSON.stringify({ id, status }),
                 headers: { "Content-type": "application/json;charset=UTF-8" }
@@ -186,7 +186,7 @@ export const Admin = () => {
 
         if (confirm.isConfirmed) {
             try {
-                const result = await fetch(getApiUrl(`/api/cancelreservation/${id}`), {
+                const result = await authFetch(`/api/cancelreservation/${id}`, {
                     method: "delete"
                 });
                 if (result.ok) {
@@ -215,7 +215,7 @@ export const Admin = () => {
 
         if (confirm.isConfirmed) {
             try {
-                const result = await fetch(getApiUrl(`/api/removeuser/${id}`), {
+                const result = await authFetch(`/api/removeuser/${id}`, {
                     method: "delete"
                 });
                 if (result.ok) {
@@ -246,7 +246,7 @@ export const Admin = () => {
 
         if (confirm.isConfirmed) {
             try {
-                const result = await fetch(getApiUrl(`/api/removeplace/${id}`), {
+                const result = await authFetch(`/api/removeplace/${id}`, {
                     method: "delete"
                 });
                 if (result.ok) {
@@ -277,7 +277,7 @@ export const Admin = () => {
 
         if (confirm.isConfirmed) {
             try {
-                const result = await fetch(getApiUrl(`/api/removecategory/${id}`), {
+                const result = await authFetch(`/api/removecategory/${id}`, {
                     method: "delete"
                 });
                 if (result.ok) {
@@ -308,7 +308,8 @@ export const Admin = () => {
 
         if (confirm.isConfirmed) {
             try {
-                const result = await fetch(getApiUrl(`/api/removereview/${id}`), {
+                const result = await authFetch(`/api/removereview/${id}`, {
+
                     method: "delete"
                 });
                 if (result.ok) {

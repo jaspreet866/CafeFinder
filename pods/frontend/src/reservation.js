@@ -2,7 +2,7 @@ import { useContext, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { showError, showSuccess } from "./alerts"
 import { Context } from "./usecontext"
-import { getApiUrl } from "./apiConfig"
+import { authFetch } from "./apiConfig"
 import { FaUtensils, FaCheckCircle } from "react-icons/fa"
 
 export const Reserve = () => {
@@ -39,7 +39,7 @@ export const Reserve = () => {
         const finalPlaceName = placename || targetPlace || "General Table"
 
         try {
-            const result = await fetch(getApiUrl("/api/reservation"), {
+            const result = await authFetch("/api/reservation", {
                 method: "post",
                 body: JSON.stringify({
                     name,

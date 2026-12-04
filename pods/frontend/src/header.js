@@ -2,7 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import { FaMoon, FaSun } from "react-icons/fa";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Context } from "./usecontext";
-import { getApiUrl } from "./apiConfig";
+import { authFetch } from "./apiConfig";
 import Swal from "sweetalert2";
 
 export const Header = () => {
@@ -26,7 +26,7 @@ export const Header = () => {
 
         const checkPending = async () => {
             try {
-                const res = await fetch(getApiUrl(`/api/owner/pending-count/${id}?email=${encodeURIComponent(mail || "")}`));
+                const res = await authFetch(`/api/owner/pending-count/${id}?email=${encodeURIComponent(mail || "")}`);
                 const data = await res.json();
                 if (data.statuscode === 1) {
                     setPendingCount(data.pendingCount || 0);

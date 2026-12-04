@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 import { FaHeart, FaRegCommentDots, FaUserCircle, FaCalendarCheck } from "react-icons/fa"
 import { Rating } from "react-simple-star-rating"
 import { showError, showSuccess } from "./alerts"
-import { getApiUrl } from "./apiConfig"
+import { authFetch } from "./apiConfig"
 
 export const Account = () => {
     const navigate = useNavigate()
@@ -39,7 +39,7 @@ export const Account = () => {
 
     const fetchUserReservations = async (userId) => {
         try {
-            const result = await fetch(getApiUrl(`/api/userreservations/${userId}`))
+            const result = await authFetch(`/api/userreservations/${userId}`)
             const res = await result.json()
 
             if (res.statuscode === 1) {
@@ -59,7 +59,7 @@ export const Account = () => {
 
         const showWishlist = async () => {
             try {
-                const result = await fetch(getApiUrl(`/api/favourite/${userId}`))
+                const result = await authFetch(`/api/favourite/${userId}`)
                 const res = await result.json()
 
                 if (res.statuscode === 1) {
@@ -72,7 +72,7 @@ export const Account = () => {
 
         const showReviews = async () => {
             try {
-                const result = await fetch(getApiUrl(`/api/userreviews/${userId}`))
+                const result = await authFetch(`/api/userreviews/${userId}`)
                 const res = await result.json()
 
                 if (res.statuscode === 1) {
@@ -90,7 +90,7 @@ export const Account = () => {
 
     const handleCancelReservation = async (resId) => {
         try {
-            const result = await fetch(getApiUrl(`/api/cancelreservation/${resId}`), {
+            const result = await authFetch(`/api/cancelreservation/${resId}`, {
                 method: "delete"
             })
 

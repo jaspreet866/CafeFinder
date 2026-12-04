@@ -69,8 +69,13 @@ export const Login = () => {
                                         onChange={(e) => setemail(e.target.value)}
                                     />
                                 </div>
-                                <div className="mb-4">
-                                    <label className="form-label fw-semibold">Password</label>
+                                <div className="mb-3">
+                                    <div className="d-flex justify-content-between align-items-center mb-1">
+                                        <label className="form-label fw-semibold mb-0">Password</label>
+                                        <Link to="/forgot-password" className="small text-primary text-decoration-none">
+                                            Forgot password?
+                                        </Link>
+                                    </div>
                                     <input
                                         className="form-control"
                                         type="password"

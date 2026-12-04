@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Rating } from "react-simple-star-rating";
 import { showError, showInfo, showSuccess, showWarning } from "./alerts";
-import { getApiUrl } from "./apiConfig";
+import { authFetch, getApiUrl } from "./apiConfig";
 
 export const Place = () => {
 
@@ -111,7 +111,7 @@ export const Place = () => {
       for (let i = 0; i < img.length; i++) {
         formData.append("images", img[i]);
       }
-      const result = await fetch(getApiUrl("/api/place"),
+      const result = await authFetch("/api/place",
         {
           method: "post",
           body: formData

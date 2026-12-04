@@ -1,39 +1,50 @@
 import './App.css';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Header } from './header';
 import { Routee } from './routes';
 import { Footer } from './footer';
-import { useEffect } from 'react';
 import AOS from 'aos';
 import { Context } from './usecontext';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Chatbot } from './chatbot';
-
-
+import { clearAuthSession, getAuthToken, isTokenExpired, parseJwtPayload } from './apiConfig';
 
 function App() {
-const [id, setid] = useState("")
-const [mail, setmail] = useState("")
-const [utype,setutype]=useState("")
-const location = useLocation()
+  const [id, setid] = useState("");
+  const [mail, setmail] = useState("");
+  const [utype, setutype] = useState("");
+  const [authReady, setAuthReady] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  useEffect(()=>{
-const info=JSON.parse(localStorage.getItem("data"))
-if (info) {
-      const parts = info.split(".")
-      if (parts.length === 3) {
-        const payload = parts[1]
-        const enc = payload.replace(/-/g, '+').replace(/_/g, '/')
-        const str = atob(enc)
-        const decode = JSON.parse(str)
-        const userId = decode.id
-        const userMail = decode.mail
-        setid(userId)
-        setmail(userMail)
-        setutype(decode.usrtype)
+  useEffect(() => {
+    const token = getAuthToken();
+    if (token && !isTokenExpired(token)) {
+      const decode = parseJwtPayload(token);
+      if (decode) {
+        setid(decode.id || "");
+        setmail(decode.mail || "");
+        setutype(decode.usrtype || "");
       }
+    } else if (token) {
+      clearAuthSession();
     }
-}, [])
+    setAuthReady(true);
+  }, []);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setid("");
+      setmail("");
+      setutype("");
+      if (location.pathname !== "/login") {
+        navigate("/login", { replace: true });
+      }
+    };
+
+    window.addEventListener("workwave:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("workwave:unauthorized", handleUnauthorized);
+  }, [location.pathname, navigate]);
 
   useEffect(() => {
     AOS.init({
@@ -48,15 +59,13 @@ if (info) {
     AOS.refreshHard();
   }, [location.pathname]);
 
-
-
   return (
     <div className="App">
-    <Context.Provider value={{id,mail,utype,setid,setmail,setutype}}>
-       <Header></Header>
-       <Routee></Routee>
-       <Footer></Footer>
-       <Chatbot></Chatbot>
+      <Context.Provider value={{ id, mail, utype, authReady, setid, setmail, setutype }}>
+        <Header></Header>
+        <Routee></Routee>
+        <Footer></Footer>
+        <Chatbot></Chatbot>
       </Context.Provider>
     </div>
   );

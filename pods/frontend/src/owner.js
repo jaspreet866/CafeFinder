@@ -8,7 +8,7 @@ import {
 } from "react-icons/fa";
 import { Context } from "./usecontext";
 import { showError, showSuccess, showInfo } from "./alerts";
-import { getApiUrl } from "./apiConfig";
+import { authFetch } from "./apiConfig";
 
 export const OwnerPortal = () => {
     const { id, mail } = useContext(Context);
@@ -53,7 +53,7 @@ export const OwnerPortal = () => {
     const fetchOwnerCafes = useCallback(async () => {
         if (!id) return;
         try {
-            const res = await fetch(getApiUrl(`/api/owner/places/${id}?email=${encodeURIComponent(mail || "")}`));
+            const res = await authFetch(`/api/owner/places/${id}?email=${encodeURIComponent(mail || "")}`);
             const data = await res.json();
             if (data.statuscode === 1) {
                 setCafes(data.data || []);
@@ -70,7 +70,7 @@ export const OwnerPortal = () => {
     const fetchOwnerReservations = useCallback(async () => {
         if (!id) return;
         try {
-            const res = await fetch(getApiUrl(`/api/owner/reservations/${id}?email=${encodeURIComponent(mail || "")}`));
+            const res = await authFetch(`/api/owner/reservations/${id}?email=${encodeURIComponent(mail || "")}`);
             const data = await res.json();
             if (data.statuscode === 1) {
                 setReservations(data.data || []);
@@ -84,7 +84,7 @@ export const OwnerPortal = () => {
     const fetchOwnerHotelBookings = useCallback(async () => {
         if (!id) return;
         try {
-            const res = await fetch(getApiUrl(`/api/owner/hotel-bookings/${id}?email=${encodeURIComponent(mail || "")}`));
+            const res = await authFetch(`/api/owner/hotel-bookings/${id}?email=${encodeURIComponent(mail || "")}`);
             const data = await res.json();
             if (data.statuscode === 1) {
                 setHotelBookings(data.data || []);
@@ -98,7 +98,7 @@ export const OwnerPortal = () => {
     const fetchOwnerReviews = useCallback(async () => {
         if (!id) return;
         try {
-            const res = await fetch(getApiUrl(`/api/owner/reviews/${id}?email=${encodeURIComponent(mail || "")}`));
+            const res = await authFetch(`/api/owner/reviews/${id}?email=${encodeURIComponent(mail || "")}`);
             const data = await res.json();
             if (data.statuscode === 1) {
                 setReviews(data.data || []);
@@ -112,7 +112,7 @@ export const OwnerPortal = () => {
     const fetchCafeMenu = useCallback(async (cafeId) => {
         if (!cafeId) return;
         try {
-            const res = await fetch(getApiUrl(`/api/menu/${cafeId}`));
+            const res = await authFetch(`/api/menu/${cafeId}`);
             const data = await res.json();
             if (data.statuscode === 1) {
                 setMenuItems(data.data || []);
@@ -166,7 +166,7 @@ export const OwnerPortal = () => {
                 formData.append("images", cafeFiles[i]);
             }
 
-            const res = await fetch(getApiUrl("/api/place"), {
+            const res = await authFetch("/api/place", {
                 method: "POST",
                 body: formData,
             });
@@ -211,7 +211,7 @@ export const OwnerPortal = () => {
                 formData.append("pic", menuImage);
             }
 
-            const res = await fetch(getApiUrl("/api/menu"), {
+            const res = await authFetch("/api/menu", {
                 method: "POST",
                 body: formData,
             });
@@ -238,7 +238,7 @@ export const OwnerPortal = () => {
     // Toggle Menu Item In-Stock
     const handleToggleStock = async (menuItemId) => {
         try {
-            const res = await fetch(getApiUrl(`/api/menu/${menuItemId}/toggle`), {
+            const res = await authFetch(`/api/menu/${menuItemId}/toggle`, {
                 method: "PUT",
             });
             const data = await res.json();
@@ -258,7 +258,7 @@ export const OwnerPortal = () => {
     const handleDeleteMenuItem = async (menuItemId) => {
         if (!window.confirm("Are you sure you want to remove this item from your menu?")) return;
         try {
-            const res = await fetch(getApiUrl(`/api/menu/${menuItemId}`), {
+            const res = await authFetch(`/api/menu/${menuItemId}`, {
                 method: "DELETE",
             });
             const data = await res.json();
@@ -274,7 +274,7 @@ export const OwnerPortal = () => {
     // Update Reservation Status (Confirm / Decline)
     const handleUpdateBookingStatus = async (bookingId, newStatus) => {
         try {
-            const res = await fetch(getApiUrl("/api/updatereservationstatus"), {
+            const res = await authFetch("/api/updatereservationstatus", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ id: bookingId, status: newStatus }),
@@ -295,7 +295,7 @@ export const OwnerPortal = () => {
     const handleCancelTableBooking = async (bookingId) => {
         if (!window.confirm("Are you sure you want to delete this table reservation?")) return;
         try {
-            const res = await fetch(getApiUrl(`/api/cancelreservation/${bookingId}`), {
+            const res = await authFetch(`/api/cancelreservation/${bookingId}`, {
                 method: "DELETE",
             });
             const data = await res.json();
@@ -311,7 +311,7 @@ export const OwnerPortal = () => {
     // Update Room Booking Status (Confirm / Decline)
     const handleUpdateHotelStatus = async (bookingId, newStatus) => {
         try {
-            const res = await fetch(getApiUrl("/api/updatehotelstatus"), {
+            const res = await authFetch("/api/updatehotelstatus", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ id: bookingId, status: newStatus }),
@@ -332,7 +332,7 @@ export const OwnerPortal = () => {
     const handleCancelHotelBooking = async (bookingId) => {
         if (!window.confirm("Are you sure you want to remove this room booking?")) return;
         try {
-            const res = await fetch(getApiUrl(`/api/cancelhotel/${bookingId}`), {
+            const res = await authFetch(`/api/cancelhotel/${bookingId}`, {
                 method: "DELETE",
             });
             const data = await res.json();
@@ -351,7 +351,7 @@ export const OwnerPortal = () => {
         if (!text || text.trim() === "") return;
 
         try {
-            const res = await fetch(getApiUrl(`/api/review/${reviewId}/reply`), {
+            const res = await authFetch(`/api/review/${reviewId}/reply`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ reply: text }),

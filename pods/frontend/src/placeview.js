@@ -5,7 +5,7 @@ import AOS from "aos";
 import { FaThumbsUp, FaCamera, FaTimes, FaUtensils, FaCommentDots, FaShoppingBag, FaPlus, FaMinus, FaCheckCircle, FaReply } from "react-icons/fa";
 import { Context } from "./usecontext";
 import { showError, showInfo, showSuccess } from "./alerts";
-import { getApiUrl } from "./apiConfig";
+import { authFetch } from "./apiConfig";
 
 // Default menu items fallback if owner hasn't populated menu yet
 const DEFAULT_MENU_ITEMS = [
@@ -115,7 +115,7 @@ export const PlaceView = () => {
     // Load Place Details
     const show = useCallback(async () => {
         try {
-            const result = await fetch(getApiUrl(`/api/showplace2/${prr}`));
+            const result = await authFetch(`/api/showplace2/${prr}`);
             const res = await result.json();
 
             if (res.statuscode === 1 && res.data) {
@@ -141,7 +141,7 @@ export const PlaceView = () => {
     // Load Reviews
     const show2 = useCallback(async () => {
         try {
-            const result = await fetch(getApiUrl(`/api/getreview/${prr}`));
+            const result = await authFetch(`/api/getreview/${prr}`);
             const res = await result.json();
 
             if (res.statuscode === 1) {
@@ -155,7 +155,7 @@ export const PlaceView = () => {
     // Load Digital Menu (Feature #4)
     const loadMenu = useCallback(async () => {
         try {
-            const res = await fetch(getApiUrl(`/api/menu/${prr}`));
+            const res = await authFetch(`/api/menu/${prr}`);
             const data = await res.json();
             if (data.statuscode === 1 && data.data && data.data.length > 0) {
                 setMenuItems(data.data);
@@ -227,7 +227,7 @@ export const PlaceView = () => {
                 formData.append("images", file);
             });
 
-            const result = await fetch(getApiUrl("/api/review"), {
+            const result = await authFetch("/api/review", {
                 method: "POST",
                 body: formData,
             });
@@ -255,7 +255,7 @@ export const PlaceView = () => {
     // Toggle Review Like / Reaction (Feature #5)
     const handleLike = async (reviewId) => {
         try {
-            const res = await fetch(getApiUrl(`/api/review/${reviewId}/like`), {
+            const res = await authFetch(`/api/review/${reviewId}/like`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ userId: id || "guest_user" }),
@@ -287,7 +287,7 @@ export const PlaceView = () => {
         if (!text || text.trim() === "") return;
 
         try {
-            const res = await fetch(getApiUrl(`/api/review/${reviewId}/reply`), {
+            const res = await authFetch(`/api/review/${reviewId}/reply`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ reply: text }),
@@ -305,7 +305,7 @@ export const PlaceView = () => {
 
     // Wishlist Toggle
     const handleFavorite = async () => {
-        const result = await fetch(getApiUrl("/api/wishlist"), {
+        const result = await authFetch("/api/wishlist", {
             method: "post",
             body: JSON.stringify({ id, prr, name, img, type, address, city }),
             headers: { "Content-type": "application/json;charset=UTF-8" },

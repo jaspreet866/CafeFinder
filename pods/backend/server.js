@@ -7,8 +7,13 @@ const jwt = require("jsonwebtoken")
 const multer = require("multer")
 const cloudinary = require("cloudinary").v2
 const { CloudinaryStorage } = require("multer-storage-cloudinary")
+const crypto = require("crypto")
 const OpenAI = require("openai")
-const key = "$@*#5gf*yre@gutcf&@*#$234ju6"
+const key = process.env.JWT_SECRET || (process.env.NODE_ENV !== "production" ? "dev-only-jwt-secret-change-in-prod" : "")
+if (!key) {
+    console.error("FATAL: JWT_SECRET environment variable is required in production.")
+    process.exit(1)
+}
 
 const app = express()
 const openai = new OpenAI({
@@ -62,16 +67,23 @@ const getLocalChatReply = (message = "") => {
     return "I did not fully understand that. Please ask about booking a room, reserving a coworking space, wishlist, login, prices, or dates."
 }
 
+const extraCorsOrigins = (process.env.CORS_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+
 app.use(cors({
     origin: (origin, callback) => {
-        if (!origin || 
-            /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || 
-            origin.includes("vercel.app") || 
-            origin.includes("onrender.com")
+        if (
+            !origin ||
+            /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+            /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+            /^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(origin) ||
+            extraCorsOrigins.includes(origin)
         ) {
             callback(null, true);
         } else {
-            callback(null, true);
+            callback(new Error("Not allowed by CORS"));
         }
     },
     credentials: true,
@@ -79,6 +91,36 @@ app.use(cors({
     allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"]
 }))
 app.use(express.json())
+
+// Auth & Role Middleware
+const authenticateToken = (req, res, next) => {
+    const authHeader = req.headers.authorization || ""
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : ""
+
+    if (!token) {
+        return res.status(401).send({ statuscode: 0, message: "Authentication required" })
+    }
+
+    try {
+        const decoded = jwt.verify(token, key)
+        req.user = decoded
+        next()
+    } catch (err) {
+        return res.status(401).send({ statuscode: 0, message: "Invalid or expired token" })
+    }
+}
+
+const requireRole = (...roles) => (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.usrtype)) {
+        return res.status(403).send({ statuscode: 0, message: "Forbidden: insufficient permissions" })
+    }
+    next()
+}
+
+const isSelfOrAdmin = (req, targetUserId) => {
+    if (!req.user) return false
+    return req.user.usrtype === "Admin" || String(req.user.id) === String(targetUserId)
+}
 
 const port = process.env.PORT || 9000
 const mongoUri = process.env.MONGODB_URI
@@ -110,19 +152,41 @@ const register = mongoose.Schema({
     Name: String,
     Email: String,
     Password: String,
-    UserType: String
+    UserType: String,
+    ResetToken: String,
+    ResetTokenExpiry: Date
 })
 
 const user = mongoose.model("Users", register)
 
 app.post("/api/register", async (req, res) => {
     try {
-        const hash = bcrypt.hashSync(req.body.pass, 10)
+        const rawEmail = req.body.email ? String(req.body.email).trim() : ""
+        const rawPass = req.body.pass ? String(req.body.pass) : ""
+        const rawName = req.body.name ? String(req.body.name).trim() : ""
+
+        if (!rawEmail || !rawPass || !rawName) {
+            return res.status(400).send({ statuscode: 0, message: "Name, email, and password are required" })
+        }
+        if (rawPass.length < 6) {
+            return res.status(400).send({ statuscode: 0, message: "Password must be at least 6 characters" })
+        }
+
+        const escapedEmail = rawEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&")
+        const existing = await user.findOne({ Email: { $regex: new RegExp(`^${escapedEmail}$`, "i") } })
+        if (existing) {
+            return res.status(409).send({ statuscode: 0, message: "An account with this email already exists" })
+        }
+
+        const requestedType = req.body.userType || req.body.usertype || "User"
+        const safeUserType = requestedType === "Owner" ? "Owner" : "User"
+
+        const hash = bcrypt.hashSync(rawPass, 10)
         const result = new user({
-            Name: req.body.name,
-            Email: req.body.email,
+            Name: rawName,
+            Email: rawEmail,
             Password: hash,
-            UserType: req.body.userType || req.body.usertype || "User"
+            UserType: safeUserType
         })
         const response = await result.save()
         if (response) {
@@ -137,8 +201,8 @@ app.post("/api/register", async (req, res) => {
     }
 })
 
-app.get("/api/getusers", async (req, res) => {
-    const result = await user.find()
+app.get("/api/getusers", authenticateToken, requireRole("Admin"), async (req, res) => {
+    const result = await user.find().select("-Password -ResetToken -ResetTokenExpiry")
     if (result) {
         res.send({ statuscode: 1, data: result })
     }
@@ -147,7 +211,7 @@ app.get("/api/getusers", async (req, res) => {
     }
 })
 
-app.delete("/api/removeuser/:id", async (req, res) => {
+app.delete("/api/removeuser/:id", authenticateToken, requireRole("Admin"), async (req, res) => {
     const result = await user.deleteOne({ _id: req.params.id })
     if (result.deletedCount > 0) {
         res.send({ statuscode: 1 })
@@ -183,13 +247,91 @@ app.post("/api/login", async (req, res) => {
                 key,
                 { expiresIn: "7d" }
             );
-            res.send({ statuscode: 1, data: result, jwtoken: token });
+            const safeUser = {
+                _id: result._id,
+                Name: result.Name,
+                Email: result.Email,
+                UserType: result.UserType
+            };
+            res.send({ statuscode: 1, data: safeUser, jwtoken: token });
         } else {
             res.send({ statuscode: 0, message: "Invalid email or password" });
         }
     } catch (err) {
         console.error("Login route error:", err);
         res.status(500).send({ statuscode: 0, message: "Error during authentication" });
+    }
+})
+
+app.post("/api/forgot-password", async (req, res) => {
+    try {
+        const rawEmail = req.body.email ? String(req.body.email).trim() : ""
+        if (!rawEmail) {
+            return res.status(400).send({ statuscode: 0, message: "Email is required" })
+        }
+
+        const escapedEmail = rawEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&")
+        const existingUser = await user.findOne({ Email: { $regex: new RegExp(`^${escapedEmail}$`, "i") } })
+
+        // Always return generic success if user doesn't exist to avoid email enumeration
+        if (!existingUser) {
+            return res.send({
+                statuscode: 1,
+                message: "If an account exists for that email, a password reset link has been generated."
+            })
+        }
+
+        const resetToken = crypto.randomBytes(24).toString("hex")
+        existingUser.ResetToken = crypto.createHash("sha256").update(resetToken).digest("hex")
+        existingUser.ResetTokenExpiry = new Date(Date.now() + 30 * 60 * 1000) // 30 minutes
+        await existingUser.save()
+
+        const responsePayload = {
+            statuscode: 1,
+            message: "Password reset token generated. It expires in 30 minutes."
+        }
+        if (process.env.NODE_ENV !== "production") {
+            responsePayload.resetToken = resetToken
+        }
+
+        res.send(responsePayload)
+    } catch (err) {
+        console.error("Forgot password error:", err)
+        res.status(500).send({ statuscode: 0, message: "Unable to process password reset request" })
+    }
+})
+
+app.post("/api/reset-password", async (req, res) => {
+    try {
+        const token = req.body.token ? String(req.body.token).trim() : ""
+        const newPass = req.body.newPassword ? String(req.body.newPassword) : ""
+
+        if (!token || !newPass) {
+            return res.status(400).send({ statuscode: 0, message: "Reset token and new password are required" })
+        }
+        if (newPass.length < 6) {
+            return res.status(400).send({ statuscode: 0, message: "Password must be at least 6 characters" })
+        }
+
+        const hashedToken = crypto.createHash("sha256").update(token).digest("hex")
+        const existingUser = await user.findOne({
+            ResetToken: hashedToken,
+            ResetTokenExpiry: { $gt: new Date() }
+        })
+
+        if (!existingUser) {
+            return res.status(400).send({ statuscode: 0, message: "Invalid or expired reset token" })
+        }
+
+        existingUser.Password = bcrypt.hashSync(newPass, 10)
+        existingUser.ResetToken = undefined
+        existingUser.ResetTokenExpiry = undefined
+        await existingUser.save()
+
+        res.send({ statuscode: 1, message: "Password updated successfully. You can now sign in." })
+    } catch (err) {
+        console.error("Reset password error:", err)
+        res.status(500).send({ statuscode: 0, message: "Unable to reset password" })
     }
 })
 
@@ -218,7 +360,7 @@ const category = mongoose.Schema({
 
 const cate = mongoose.model("Category", category)
 
-app.post("/api/category", upload.single("pic"), async (req, res) => {
+app.post("/api/category", authenticateToken, requireRole("Admin"), upload.single("pic"), async (req, res) => {
     try {
         if (!req.file) {
             return res.status(400).send({ statuscode: 0, message: "image is required" })
@@ -252,7 +394,7 @@ app.get("/api/getcat", async (req, res) => {
     }
 })
 
-app.delete("/api/removecategory/:id", async (req, res) => {
+app.delete("/api/removecategory/:id", authenticateToken, requireRole("Admin"), async (req, res) => {
     try {
         const result = await cate.deleteOne({ _id: req.params.id })
         res.send({ statuscode: result.deletedCount > 0 ? 1 : 0 })
@@ -281,7 +423,7 @@ const place = new mongoose.Schema({
 });
 const addedplace = mongoose.model("Place", place)
 
-app.post("/api/place", upload.array("images", 10), async (req, res) => {
+app.post("/api/place", authenticateToken, requireRole("Owner", "Admin"), upload.array("images", 10), async (req, res) => {
     try {
         if (!req.files || req.files.length === 0) {
             return res.status(400).send({ statuscode: 0, message: "image is required" })
@@ -331,10 +473,13 @@ app.get("/api/allplaces", async (req, res) => {
     }
 })
 
-app.get("/api/owner/places/:ownerId", async (req, res) => {
+app.get("/api/owner/places/:ownerId", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const ownerId = req.params.ownerId
-        const ownerEmail = req.query.email || ""
+        if (!isSelfOrAdmin(req, ownerId)) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
+        const ownerEmail = req.user.usrtype === "Admin" ? (req.query.email || "") : (req.user.mail || req.query.email || "")
         const result = await addedplace.find({
             $or: [
                 { OwnerId: ownerId },
@@ -357,13 +502,19 @@ app.get("/api/showplace", async (req, res) => {
     }
 })
 
-app.delete("/api/removeplace/:id", async (req, res) => {
-    const result = await addedplace.deleteOne({ _id: req.params.id })
-    if (result.deletedCount > 0) {
-        res.send({ statuscode: 1 })
-    }
-    else{
-        res.send({statuscode:0})
+app.delete("/api/removeplace/:id", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
+    try {
+        const existing = await addedplace.findById(req.params.id)
+        if (!existing) {
+            return res.send({ statuscode: 0 })
+        }
+        if (!isSelfOrAdmin(req, existing.OwnerId) && existing.OwnerEmail !== req.user.mail) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
+        const result = await addedplace.deleteOne({ _id: req.params.id })
+        res.send({ statuscode: result.deletedCount > 0 ? 1 : 0 })
+    } catch (err) {
+        res.status(500).send({ statuscode: 0, message: err.message })
     }
 })
 
@@ -439,7 +590,7 @@ const review = new mongoose.Schema({
 
 const userReview = mongoose.model("Reviews", review)
 
-app.post("/api/review", upload.array("images", 5), async (req, res) => {
+app.post("/api/review", authenticateToken, upload.array("images", 5), async (req, res) => {
     try {
         const uploadedImages = req.files && req.files.length > 0 ? req.files.map(file => file.path) : []
         const result = new userReview({
@@ -478,7 +629,7 @@ app.get("/api/getreview/:id", async (req, res) => {
     }
 })
 
-app.get("/api/allreviews", async (req, res) => {
+app.get("/api/allreviews", authenticateToken, requireRole("Admin"), async (req, res) => {
     const result = await userReview.find().sort({ _id: -1 })
     if (result) {
         res.send({ statuscode: 1, data: result })
@@ -488,11 +639,14 @@ app.get("/api/allreviews", async (req, res) => {
     }
 })
 
-app.get("/api/userreviews/:id", async (req, res) => {
+app.get("/api/userreviews/:id", authenticateToken, async (req, res) => {
     const userId = req.params?.id
 
     if (!userId || userId === "undefined") {
         return res.send({ statuscode: 1, data: [] })
+    }
+    if (!isSelfOrAdmin(req, userId)) {
+        return res.status(403).send({ statuscode: 0, message: "Forbidden" })
     }
 
     const result = await userReview.find({ UserID: userId }).sort({ _id: -1 })
@@ -504,8 +658,13 @@ app.get("/api/userreviews/:id", async (req, res) => {
     }
 })
 
-app.delete("/api/removereview/:id", async (req, res) => {
+app.delete("/api/removereview/:id", authenticateToken, async (req, res) => {
     try {
+        const rev = await userReview.findById(req.params.id)
+        if (!rev) return res.send({ statuscode: 0 })
+        if (!isSelfOrAdmin(req, rev.UserID)) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
         const result = await userReview.deleteOne({ _id: req.params.id })
         res.send({ statuscode: result.deletedCount > 0 ? 1 : 0 })
     } catch (err) {
@@ -513,14 +672,13 @@ app.delete("/api/removereview/:id", async (req, res) => {
     }
 })
 
-app.post("/api/review/:id/like", async (req, res) => {
+app.post("/api/review/:id/like", authenticateToken, async (req, res) => {
     try {
-        const { userId } = req.body
         const rev = await userReview.findById(req.params.id)
         if (!rev) return res.status(404).send({ statuscode: 0, message: "Review not found" })
 
         const likedBy = rev.LikedBy || []
-        const userIdentifier = userId || "anonymous"
+        const userIdentifier = String(req.user.id)
         const alreadyLiked = likedBy.includes(userIdentifier)
 
         if (alreadyLiked) {
@@ -538,7 +696,7 @@ app.post("/api/review/:id/like", async (req, res) => {
     }
 })
 
-app.post("/api/review/:id/reply", async (req, res) => {
+app.post("/api/review/:id/reply", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const { reply } = req.body
         const rev = await userReview.findById(req.params.id)
@@ -581,7 +739,7 @@ const Table = mongoose.Schema({
 
 const booktable = new mongoose.model("Reservations", Table)
 
-app.post("/api/reservation", async (req, res) => {
+app.post("/api/reservation", authenticateToken, async (req, res) => {
     try {
         let parsedPreOrder = []
         if (req.body.preOrderItems) {
@@ -629,7 +787,7 @@ app.post("/api/reservation", async (req, res) => {
     }
 })
 
-app.get("/api/reservations", async (req, res) => {
+app.get("/api/reservations", authenticateToken, requireRole("Admin"), async (req, res) => {
     const result = await booktable.find().sort({ _id: -1 })
     if (result) {
         res.send({ statuscode: 1, data: result })
@@ -639,11 +797,14 @@ app.get("/api/reservations", async (req, res) => {
     }
 })
 
-app.get("/api/userreservations/:id", async (req, res) => {
+app.get("/api/userreservations/:id", authenticateToken, async (req, res) => {
     const userId = req.params?.id
 
     if (!userId || userId === "undefined") {
         return res.send({ statuscode: 1, data: [] })
+    }
+    if (!isSelfOrAdmin(req, userId)) {
+        return res.status(403).send({ statuscode: 0, message: "Forbidden" })
     }
 
     const result = await booktable.find({ UserID: userId }).sort({ _id: -1 })
@@ -655,17 +816,23 @@ app.get("/api/userreservations/:id", async (req, res) => {
     }
 })
 
-app.delete("/api/cancelreservation/:id", async (req, res) => {
-    const result = await booktable.deleteOne({ _id: req.params.id })
-    if (result.deletedCount > 0) {
-        res.send({ statuscode: 1 })
-    }
-    else {
-        res.send({ statuscode: 0 })
+app.delete("/api/cancelreservation/:id", authenticateToken, async (req, res) => {
+    try {
+        const booking = await booktable.findById(req.params.id)
+        if (!booking) return res.send({ statuscode: 0 })
+        const canCancel = isSelfOrAdmin(req, booking.UserID) ||
+            (req.user.usrtype === "Owner" && (String(booking.OwnerId) === String(req.user.id) || booking.OwnerEmail === req.user.mail))
+        if (!canCancel) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
+        const result = await booktable.deleteOne({ _id: req.params.id })
+        res.send({ statuscode: result.deletedCount > 0 ? 1 : 0 })
+    } catch (err) {
+        res.status(500).send({ statuscode: 0, message: err.message })
     }
 })
 
-app.post("/api/updatereservationstatus", async (req, res) => {
+app.post("/api/updatereservationstatus", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     const { id, status } = req.body
     const result = await booktable.updateOne({ _id: id }, { $set: { Status: status } })
     if (result.modifiedCount > 0) {
@@ -677,9 +844,12 @@ app.post("/api/updatereservationstatus", async (req, res) => {
 })
 
 // Owner Reservations & Reviews
-app.get("/api/owner/reservations/:ownerId", async (req, res) => {
+app.get("/api/owner/reservations/:ownerId", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const ownerId = req.params.ownerId
+        if (!isSelfOrAdmin(req, ownerId)) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
         const ownerEmail = req.query.email || ""
         
         const places = await addedplace.find({
@@ -706,9 +876,12 @@ app.get("/api/owner/reservations/:ownerId", async (req, res) => {
     }
 })
 
-app.get("/api/owner/reviews/:ownerId", async (req, res) => {
+app.get("/api/owner/reviews/:ownerId", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const ownerId = req.params.ownerId
+        if (!isSelfOrAdmin(req, ownerId)) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
         const ownerEmail = req.query.email || ""
 
         const places = await addedplace.find({
@@ -749,7 +922,7 @@ app.get("/api/menu/:placeId", async (req, res) => {
     }
 })
 
-app.post("/api/menu", upload.single("pic"), async (req, res) => {
+app.post("/api/menu", authenticateToken, requireRole("Owner", "Admin"), upload.single("pic"), async (req, res) => {
     try {
         const item = new MenuItem({
             PlaceID: req.body.placeId,
@@ -769,7 +942,7 @@ app.post("/api/menu", upload.single("pic"), async (req, res) => {
     }
 })
 
-app.delete("/api/menu/:id", async (req, res) => {
+app.delete("/api/menu/:id", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const result = await MenuItem.deleteOne({ _id: req.params.id })
         res.send({ statuscode: result.deletedCount > 0 ? 1 : 0 })
@@ -778,7 +951,7 @@ app.delete("/api/menu/:id", async (req, res) => {
     }
 })
 
-app.put("/api/menu/:id/toggle", async (req, res) => {
+app.put("/api/menu/:id/toggle", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const item = await MenuItem.findById(req.params.id)
         if (!item) return res.status(404).send({ statuscode: 0, message: "Item not found" })
@@ -815,7 +988,7 @@ const hotel = mongoose.Schema({
 
 const bookhotel = mongoose.model("/hotels", hotel)
 
-app.post("/api/hotel", async (req, res) => {
+app.post("/api/hotel", authenticateToken, async (req, res) => {
     try {
         let ownerId = req.body.ownerId || ""
         let ownerEmail = req.body.ownerEmail || ""
@@ -854,9 +1027,12 @@ app.post("/api/hotel", async (req, res) => {
 })
 
 // Owner Hotel Bookings
-app.get("/api/owner/hotel-bookings/:ownerId", async (req, res) => {
+app.get("/api/owner/hotel-bookings/:ownerId", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const ownerId = req.params.ownerId
+        if (!isSelfOrAdmin(req, ownerId)) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
         const ownerEmail = req.query.email || ""
         
         const places = await addedplace.find({
@@ -884,7 +1060,7 @@ app.get("/api/owner/hotel-bookings/:ownerId", async (req, res) => {
 })
 
 // Update Hotel Booking Status (Confirm / Decline)
-app.post("/api/updatehotelstatus", async (req, res) => {
+app.post("/api/updatehotelstatus", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const { id, status } = req.body
         const result = await bookhotel.updateOne({ _id: id }, { $set: { Status: status } })
@@ -899,8 +1075,15 @@ app.post("/api/updatehotelstatus", async (req, res) => {
 })
 
 // Cancel Hotel Booking
-app.delete("/api/cancelhotel/:id", async (req, res) => {
+app.delete("/api/cancelhotel/:id", authenticateToken, async (req, res) => {
     try {
+        const booking = await bookhotel.findById(req.params.id)
+        if (!booking) return res.send({ statuscode: 0 })
+        const canCancel = isSelfOrAdmin(req, booking.UserID) ||
+            (req.user.usrtype === "Owner" && (String(booking.OwnerId) === String(req.user.id) || booking.OwnerEmail === req.user.mail))
+        if (!canCancel) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
         const result = await bookhotel.deleteOne({ _id: req.params.id })
         res.send({ statuscode: result.deletedCount > 0 ? 1 : 0 })
     } catch (err) {
@@ -909,7 +1092,7 @@ app.delete("/api/cancelhotel/:id", async (req, res) => {
 })
 
 // Admin Hotel Bookings
-app.get("/api/hotel", async (req, res) => {
+app.get("/api/hotel", authenticateToken, requireRole("Admin"), async (req, res) => {
     try {
         const bookings = await bookhotel.find().sort({ _id: -1 })
         res.send({ statuscode: 1, data: bookings || [] })
@@ -919,9 +1102,12 @@ app.get("/api/hotel", async (req, res) => {
 })
 
 // Owner Total Pending Requests Count (for Navigation Badge)
-app.get("/api/owner/pending-count/:ownerId", async (req, res) => {
+app.get("/api/owner/pending-count/:ownerId", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
     try {
         const ownerId = req.params.ownerId
+        if (!isSelfOrAdmin(req, ownerId)) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+        }
         const ownerEmail = req.query.email || ""
         
         const places = await addedplace.find({
@@ -995,7 +1181,7 @@ const coworking = mongoose.Schema({
 
 const coworkingSpace = new mongoose.model("CoworkingSpaces", coworking)
 
-app.post("/api/cowork", async (req, res) => {
+app.post("/api/cowork", authenticateToken, async (req, res) => {
     const result = await new coworkingSpace({
         Name: req.body.name,
         Email: req.body.email,
@@ -1029,13 +1215,13 @@ const wishlist = mongoose.Schema({
 
 const wlist = mongoose.model("Wishlist", wishlist)
 
-app.post("/api/wishlist", async (req, res) => {
+app.post("/api/wishlist", authenticateToken, async (req, res) => {
     const result = await new wlist({
         Placename: req.body.name,
         Address: req.body.address,
         City: req.body.city,
         Type: req.body.type,
-        UserId: req.body.id,
+        UserId: String(req.user.id),
         Image: req.body.img,
         PlaceID: req.body.prr
     })
@@ -1050,7 +1236,10 @@ app.post("/api/wishlist", async (req, res) => {
     }
 })
 
-app.get("/api/favourite/:id", async (req, res) => {
+app.get("/api/favourite/:id", authenticateToken, async (req, res) => {
+    if (!isSelfOrAdmin(req, req.params.id)) {
+        return res.status(403).send({ statuscode: 0, message: "Forbidden" })
+    }
     const result = await wlist.find({ UserId: req.params.id })
     if (result) {
         res.send({ statuscode: 1, data: result })
@@ -1060,8 +1249,15 @@ app.get("/api/favourite/:id", async (req, res) => {
     }
 })
 
-app.delete("/api/wishlist/:id", async (req, res) => {
+app.delete("/api/wishlist/:id", authenticateToken, async (req, res) => {
     try {
+        const item = await wlist.findById(req.params.id);
+        if (!item) {
+            return res.send({ statuscode: 0, message: "Item not found" });
+        }
+        if (!isSelfOrAdmin(req, item.UserId)) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden" });
+        }
         const result = await wlist.findByIdAndDelete(req.params.id);
         if (result) {
             res.send({ statuscode: 1, message: "Item removed from wishlist" });
