@@ -124,28 +124,52 @@ const isSelfOrAdmin = (req, targetUserId) => {
 const port = process.env.PORT || 9000
 const mongoUri = process.env.MONGODB_URI
 
-async function startServer() {
+app.get("/", (req, res) => {
+    res.status(200).json({
+        status: "OK",
+        message: "CafeFinder (WorkWave) backend is running",
+        timestamp: new Date().toISOString()
+    })
+})
+
+app.get("/api/health", (req, res) => {
+    const dbState = mongoose.connection.readyState
+    const dbStatusMap = {
+        0: "disconnected",
+        1: "connected",
+        2: "connecting",
+        3: "disconnecting"
+    }
+    const isDbConnected = dbState === 1
+
+    res.status(isDbConnected ? 200 : 503).json({
+        status: isDbConnected ? "OK" : "DEGRADED",
+        message: isDbConnected
+            ? "CafeFinder backend is running"
+            : "Backend is running, but database is unavailable",
+        database: dbStatusMap[dbState] || "unknown",
+        timestamp: new Date().toISOString()
+    })
+})
+
+async function connectDatabase() {
     if (!mongoUri) {
         console.error("MongoDB connection failed: MONGODB_URI is not set in .env")
-        process.exitCode = 1
         return
     }
 
     try {
         await mongoose.connect(mongoUri)
         console.log("connected to MongoDB")
-
-        app.listen(port, () => {
-            console.log(`connected to the server on port ${port}`)
-        })
-    }
-    catch (error) {
+    } catch (error) {
         console.error("MongoDB connection failed:", error.message)
-        process.exitCode = 1
     }
 }
 
-startServer()
+app.listen(port, "0.0.0.0", () => {
+    console.log(`connected to the server on port ${port}`)
+    connectDatabase()
+})
 
 const register = mongoose.Schema({
     Name: String,
