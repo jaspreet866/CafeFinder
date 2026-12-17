@@ -15,9 +15,8 @@ if (!process.env.JWT_SECRET) {
 }
 
 const app = express()
-const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY || process.env.Open_Api
-})
+const openAiKey = process.env.OPENAI_API_KEY || process.env.Open_Api
+const openai = openAiKey ? new OpenAI({ apiKey: openAiKey }) : null
 
 const getLocalChatReply = (message = "") => {
     const text = message.toLowerCase()
@@ -1297,17 +1296,17 @@ app.post("/api/chat", async (req, res) => {
     try {
         const userMessage = req.body.message
 
-        if (!process.env.OPENAI_API_KEY && !process.env.Open_Api) {
-            return res.status(500).send({
-                statuscode: 0,
-                message: "OpenAI API key is missing. Add OPENAI_API_KEY in .env and restart the server."
-            })
-        }
-
         if (!userMessage) {
             return res.status(400).send({
                 statuscode: 0,
                 message: "Message is required"
+            })
+        }
+
+        if (!openai) {
+            return res.send({
+                statuscode: 1,
+                reply: getLocalChatReply(userMessage)
             })
         }
 
