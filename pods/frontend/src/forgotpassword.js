@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { showError, showSuccess } from "./alerts";
 import { getApiUrl } from "./apiConfig";
 
 export const ForgotPassword = () => {
-    const [step, setStep] = useState("request"); // "request" | "reset"
+    const [searchParams] = useSearchParams();
+    const initialToken = searchParams.get("token") || "";
+    const [step, setStep] = useState(initialToken ? "reset" : "request"); // "request" | "reset"
     const [email, setEmail] = useState("");
-    const [token, setToken] = useState("");
+    const [token, setToken] = useState(initialToken);
     const [newPassword, setNewPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [loading, setLoading] = useState(false);

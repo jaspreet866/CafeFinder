@@ -10,6 +10,10 @@ export const Account = () => {
     const [wishlist, setWishlist] = useState([])
     const [reviews, setReviews] = useState([])
     const [reservations, setReservations] = useState([])
+    const [currentPassword, setCurrentPassword] = useState("")
+    const [newPassword, setNewPassword] = useState("")
+    const [confirmPassword, setConfirmPassword] = useState("")
+    const [changingPassword, setChangingPassword] = useState(false)
 
     const getUser = () => {
         try {
@@ -47,6 +51,40 @@ export const Account = () => {
             }
         } catch (e) {
             console.error(e)
+        }
+    }
+
+    const handleChangePassword = async (e) => {
+        e.preventDefault()
+        if (newPassword.length < 6) {
+            showError("Weak Password", "New password must be at least 6 characters.")
+            return
+        }
+        if (newPassword !== confirmPassword) {
+            showError("Password Mismatch", "New password and confirm password do not match.")
+            return
+        }
+
+        setChangingPassword(true)
+        try {
+            const result = await authFetch("/api/change-password", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ currentPassword, newPassword })
+            })
+            const res = await result.json()
+            if (res.statuscode === 1) {
+                showSuccess("Password Updated", res.message || "Your password has been changed.")
+                setCurrentPassword("")
+                setNewPassword("")
+                setConfirmPassword("")
+            } else {
+                showError("Update Failed", res.message || "Could not change password.")
+            }
+        } catch (err) {
+            showError("Network Error", "Unable to change password right now.")
+        } finally {
+            setChangingPassword(false)
         }
     }
 
@@ -379,6 +417,63 @@ export const Account = () => {
                                         <p>No reviews written yet.</p>
                                     </div>
                                 )}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="row g-4 mt-1">
+                        <div className="col-12">
+                            <div className="account-panel">
+                                <div className="account-section-head">
+                                    <div>
+                                        <p className="section-kicker">Security</p>
+                                        <h2>Change Password</h2>
+                                    </div>
+                                </div>
+                                <form onSubmit={handleChangePassword} className="row g-3">
+                                    <div className="col-md-4">
+                                        <label className="form-label fw-semibold">Current Password</label>
+                                        <input
+                                            type="password"
+                                            className="form-control"
+                                            placeholder="Enter current password"
+                                            value={currentPassword}
+                                            required
+                                            onChange={(e) => setCurrentPassword(e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="col-md-4">
+                                        <label className="form-label fw-semibold">New Password</label>
+                                        <input
+                                            type="password"
+                                            className="form-control"
+                                            placeholder="At least 6 characters"
+                                            value={newPassword}
+                                            required
+                                            onChange={(e) => setNewPassword(e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="col-md-4">
+                                        <label className="form-label fw-semibold">Confirm New Password</label>
+                                        <input
+                                            type="password"
+                                            className="form-control"
+                                            placeholder="Re-enter new password"
+                                            value={confirmPassword}
+                                            required
+                                            onChange={(e) => setConfirmPassword(e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="col-12">
+                                        <button
+                                            type="submit"
+                                            className="btn btn-primary px-4"
+                                            disabled={changingPassword}
+                                        >
+                                            {changingPassword ? "Updating..." : "Update Password"}
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
                         </div>
                     </div>
