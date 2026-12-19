@@ -43,25 +43,23 @@ router.post("/api/hotel", authenticateToken, async (req, res) => {
     }
 });
 
-router.post("/api/updatehotelstatus", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
+router.post("/api/updatehotelstatus", authenticateToken, requireRole("Owner"), async (req, res) => {
     try {
         const { id, status } = req.body;
         const booking = await HotelBooking.findById(id);
         if (!booking) return res.status(404).send({ statuscode: 0, message: "Booking not found" });
 
-        if (req.user.usrtype !== "Admin") {
-            let isOwner =
-                String(booking.OwnerId) === String(req.user.id) ||
-                (booking.OwnerEmail && booking.OwnerEmail === req.user.mail);
-            if (!isOwner && booking.PlaceID) {
-                const pl = await Place.findById(booking.PlaceID).catch(() => null);
-                isOwner = Boolean(
-                    pl && (String(pl.OwnerId) === String(req.user.id) || (pl.OwnerEmail && pl.OwnerEmail === req.user.mail))
-                );
-            }
-            if (!isOwner) {
-                return res.status(403).send({ statuscode: 0, message: "Forbidden: you do not own this place" });
-            }
+        let isOwner =
+            String(booking.OwnerId) === String(req.user.id) ||
+            (booking.OwnerEmail && booking.OwnerEmail === req.user.mail);
+        if (!isOwner && booking.PlaceID) {
+            const pl = await Place.findById(booking.PlaceID).catch(() => null);
+            isOwner = Boolean(
+                pl && (String(pl.OwnerId) === String(req.user.id) || (pl.OwnerEmail && pl.OwnerEmail === req.user.mail))
+            );
+        }
+        if (!isOwner) {
+            return res.status(403).send({ statuscode: 0, message: "Forbidden: only the place owner can approve or decline bookings" });
         }
 
         const result = await HotelBooking.updateOne({ _id: id }, { $set: { Status: status } });

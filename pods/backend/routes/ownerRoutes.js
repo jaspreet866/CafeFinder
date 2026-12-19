@@ -3,6 +3,7 @@ const Place = require("../models/Place");
 const Reservation = require("../models/Reservation");
 const Review = require("../models/Review");
 const HotelBooking = require("../models/HotelBooking");
+const Notification = require("../models/Notification");
 const { authenticateToken, requireRole, isSelfOrAdmin } = require("../middleware/auth");
 
 const router = express.Router();
@@ -113,16 +114,26 @@ router.get("/api/owner/pending-count/:ownerId", authenticateToken, requireRole("
             ]
         };
 
-        const [pendingTables, pendingRooms] = await Promise.all([
+        const notifFilter = {
+            IsRead: false,
+            $or: [
+                { OwnerId: String(ownerId) },
+                ...(ownerEmail ? [{ OwnerEmail: ownerEmail }] : [])
+            ]
+        };
+
+        const [pendingTables, pendingRooms, unreadNotifications] = await Promise.all([
             Reservation.countDocuments({ $and: [pendingStatusFilter, ownerScopeFilter] }),
-            HotelBooking.countDocuments({ $and: [pendingStatusFilter, ownerScopeFilter] })
+            HotelBooking.countDocuments({ $and: [pendingStatusFilter, ownerScopeFilter] }),
+            Notification.countDocuments(notifFilter)
         ]);
 
         res.send({
             statuscode: 1,
-            pendingCount: pendingTables + pendingRooms,
+            pendingCount: pendingTables + pendingRooms + unreadNotifications,
             pendingTables,
-            pendingRooms
+            pendingRooms,
+            unreadNotifications
         });
     } catch (err) {
         res.status(500).send({ statuscode: 0, message: err.message, pendingCount: 0 });

@@ -375,3 +375,46 @@ body.dark-mode .place-sticky-bar {
     width: auto !important;
   }
 }
+
+/* ==========================================
+   ADMIN CHARTS & OWNER ANALYTICS
+   ========================================== */
+.admin-chart-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-chart-body {
+  position: relative;
+  height: 250px;
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+.admin-kpi-mini {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow);
+  transition: var(--transition);
+}
+
+.admin-kpi-mini:hover {
+  border-color: var(--brand);
+  transform: translateY(-2px);
+}

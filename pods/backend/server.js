@@ -17,6 +17,8 @@ const hotelRoutes = require("./routes/hotelRoutes");
 const coworkRoutes = require("./routes/coworkRoutes");
 const wishlistRoutes = require("./routes/wishlistRoutes");
 const chatRoutes = require("./routes/chatRoutes");
+const adminRoutes = require("./routes/adminRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
 
 const app = express();
 const port = process.env.PORT || 9000;
@@ -76,6 +78,8 @@ app.use(hotelRoutes);
 app.use(coworkRoutes);
 app.use(wishlistRoutes);
 app.use(chatRoutes);
+app.use(adminRoutes);
+app.use(notificationRoutes);
 
 // 404 handler for unknown API routes
 app.use("/api", (req, res) => {

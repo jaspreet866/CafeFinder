@@ -142,13 +142,29 @@ export const Header = () => {
                                 </button>
                                 <ul className="dropdown-menu shadow-sm dropdown-menu-end">
                                     <li><Link className="dropdown-item" to="/account">My Account</Link></li>
-                                    <li><Link className="dropdown-item" to="/wishlist">Saved Wishlist</Link></li>
-                                    <li><Link className="dropdown-item" to="/owner">Partner / Owner Portal</Link></li>
-                                    <li><Link className="dropdown-item" to="/admin">Admin Panel</Link></li>
-                                    <li><Link className="dropdown-item" to="/login">Login</Link></li>
-                                    <li><Link className="dropdown-item" to="/register">Register</Link></li>
+                                    <li><Link className="dropdown-item" to="/wish">Saved Wishlist</Link></li>
+                                    {(utype === "Owner" || utype === "Admin") && (
+                                        <li><Link className="dropdown-item" to="/owner">Partner / Owner Portal</Link></li>
+                                    )}
+                                    {utype === "Admin" && (
+                                        <li><Link className="dropdown-item fw-semibold text-primary" to="/admin">Admin Dashboard</Link></li>
+                                    )}
+                                    {!id && (
+                                        <>
+                                            <li><Link className="dropdown-item" to="/login">Login</Link></li>
+                                            <li><Link className="dropdown-item" to="/register">Register</Link></li>
+                                        </>
+                                    )}
                                 </ul>
                             </li>
+
+                            {utype === "Admin" && (
+                                <li className="nav-item">
+                                    <Link to="/admin" className="btn btn-sm btn-primary rounded-pill px-3 py-1 d-inline-flex align-items-center gap-1">
+                                        <span>Admin Panel</span>
+                                    </Link>
+                                </li>
+                            )}
 
                             {utype === "Owner" && (
                                 <li className="nav-item">
@@ -213,13 +229,17 @@ export const Header = () => {
                         <Link to="/map" className="mobile-nav-link" onClick={closeMobileOffcanvas}>📍 Live Cafe Map</Link>
                         <Link to="/category" className="mobile-nav-link" onClick={closeMobileOffcanvas}>Explore</Link>
                         <Link to="/cowork" className="mobile-nav-link" onClick={closeMobileOffcanvas}>Coworking Spaces</Link>
-                        <Link to="/owner" className="mobile-nav-link text-primary fw-bold d-flex justify-content-between align-items-center" onClick={closeMobileOffcanvas}>
-                            <span>Partner Portal</span>
-                            {pendingCount > 0 && (
-                                <span className="badge bg-danger rounded-pill">{pendingCount} new</span>
-                            )}
-                        </Link>
-                        <Link to="/admin" className="mobile-nav-link" onClick={closeMobileOffcanvas}>Admin Panel</Link>
+                        {(utype === "Owner" || utype === "Admin") && (
+                            <Link to="/owner" className="mobile-nav-link text-primary fw-bold d-flex justify-content-between align-items-center" onClick={closeMobileOffcanvas}>
+                                <span>Partner Portal</span>
+                                {pendingCount > 0 && (
+                                    <span className="badge bg-danger rounded-pill">{pendingCount} new</span>
+                                )}
+                            </Link>
+                        )}
+                        {utype === "Admin" && (
+                            <Link to="/admin" className="mobile-nav-link fw-bold" onClick={closeMobileOffcanvas}>Admin Dashboard</Link>
+                        )}
                         {id ? (
                             <button className="btn btn-outline-danger w-100 mt-3" onClick={() => { closeMobileOffcanvas(); handleLogout(); }}>
                                 Logout

@@ -4,7 +4,8 @@ import { Rating } from "react-simple-star-rating";
 import { 
     FaStore, FaUtensils, FaCalendarCheck, FaComments, 
     FaPlus, FaCheck, FaTimes, FaMapMarkerAlt, FaTrash, 
-    FaToggleOn, FaToggleOff, FaReply, FaBed, FaCalendarAlt 
+    FaToggleOn, FaToggleOff, FaReply, FaBed, FaCalendarAlt,
+    FaBell, FaCheckDouble
 } from "react-icons/fa";
 import { Context } from "./usecontext";
 import { showError, showSuccess, showInfo } from "./alerts";
@@ -13,10 +14,11 @@ import { authFetch } from "./apiConfig";
 export const OwnerPortal = () => {
     const { id, mail } = useContext(Context);
 
-    const [activeTab, setActiveTab] = useState("cafes"); // cafes | menu | bookings | reviews
+    const [activeTab, setActiveTab] = useState("cafes"); // cafes | menu | bookings | reviews | notifications
     const [cafes, setCafes] = useState([]);
     const [reservations, setReservations] = useState([]);
     const [hotelBookings, setHotelBookings] = useState([]);
+    const [notifications, setNotifications] = useState([]);
     const [bookingSubTab, setBookingSubTab] = useState("tables"); // "tables" | "rooms"
     const [statusFilter, setStatusFilter] = useState("all"); // "all" | "Pending" | "Confirmed" | "Declined"
     const [reviews, setReviews] = useState([]);
@@ -122,14 +124,57 @@ export const OwnerPortal = () => {
         }
     }, []);
 
+    // Fetch Admin Notifications for this Owner
+    const fetchOwnerNotifications = useCallback(async () => {
+        if (!id) return;
+        try {
+            const res = await authFetch(`/api/owner/notifications/${id}?email=${encodeURIComponent(mail || "")}`);
+            const data = await res.json();
+            if (data.statuscode === 1) {
+                setNotifications(data.data || []);
+            }
+        } catch (err) {
+            console.error("Failed to fetch owner notifications:", err);
+        }
+    }, [id, mail]);
+
+    const handleMarkNotificationRead = async (notifId) => {
+        try {
+            const res = await authFetch(`/api/owner/notifications/${notifId}/read`, { method: "PUT" });
+            const data = await res.json();
+            if (data.statuscode === 1) {
+                setNotifications((prev) => prev.map((n) => (n._id === notifId ? { ...n, IsRead: true } : n)));
+            }
+        } catch (err) {
+            showError("Network Error", "Could not mark notification as read.");
+        }
+    };
+
+    const handleMarkAllNotificationsRead = async () => {
+        try {
+            const res = await authFetch("/api/owner/notifications/read-all", { method: "PUT" });
+            const data = await res.json();
+            if (data.statuscode === 1) {
+                setNotifications((prev) => prev.map((n) => ({ ...n, IsRead: true })));
+                showSuccess("All Caught Up", "All notifications marked as read.");
+            }
+        } catch (err) {
+            showError("Network Error", "Could not mark notifications as read.");
+        }
+    };
+
     useEffect(() => {
         if (id) {
             fetchOwnerCafes();
             fetchOwnerReservations();
             fetchOwnerHotelBookings();
             fetchOwnerReviews();
+            fetchOwnerNotifications();
+
+            const timer = setInterval(fetchOwnerNotifications, 20000);
+            return () => clearInterval(timer);
         }
-    }, [id, fetchOwnerCafes, fetchOwnerReservations, fetchOwnerHotelBookings, fetchOwnerReviews]);
+    }, [id, fetchOwnerCafes, fetchOwnerReservations, fetchOwnerHotelBookings, fetchOwnerReviews, fetchOwnerNotifications]);
 
     useEffect(() => {
         if (selectedCafeForMenu) {
@@ -441,8 +486,25 @@ export const OwnerPortal = () => {
                     </div>
                 </div>
 
-                {/* Pending Request Calculations */}
-                {(() => null)()}
+                {/* Unread Admin Notification Alert Banner */}
+                {notifications.filter((n) => !n.IsRead).length > 0 && (
+                    <div className="alert alert-primary d-flex flex-wrap align-items-center justify-content-between gap-2 rounded-4 mb-4 shadow-sm">
+                        <div className="d-flex align-items-center gap-2">
+                            <FaBell />
+                            <span>
+                                You have <strong>{notifications.filter((n) => !n.IsRead).length}</strong> unread notification(s) from Admin.
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            onClick={() => setActiveTab("notifications")}
+                        >
+                            View Notifications
+                        </button>
+                    </div>
+                )}
+
                 {/* Navigation Tabs */}
                 <ul className="nav nav-pills detail-tabs gap-2 mb-4 border-bottom pb-3">
                     <li className="nav-item">
@@ -484,6 +546,19 @@ export const OwnerPortal = () => {
                             onClick={() => setActiveTab("reviews")}
                         >
                             <FaComments className="me-2" /> Customer Reviews ({reviews.length})
+                        </button>
+                    </li>
+                    <li className="nav-item">
+                        <button
+                            className={`nav-link px-4 py-2 fw-semibold ${activeTab === "notifications" ? "active" : ""}`}
+                            onClick={() => setActiveTab("notifications")}
+                        >
+                            <FaBell className="me-2" /> Admin Alerts
+                            {notifications.filter((n) => !n.IsRead).length > 0 && (
+                                <span className="badge rounded-pill bg-danger ms-2 px-2 py-1">
+                                    {notifications.filter((n) => !n.IsRead).length} new
+                                </span>
+                            )}
                         </button>
                     </li>
                 </ul>
@@ -1220,6 +1295,93 @@ export const OwnerPortal = () => {
                                     </div>
                                 </div>
                             ))
+                        )}
+                    </div>
+                )}
+
+                {/* TAB 5: ADMIN NOTIFICATIONS */}
+                {activeTab === "notifications" && (
+                    <div>
+                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div>
+                                <h3 className="h5 fw-bold mb-0">Notifications from Admin</h3>
+                                <small className="text-muted">Only you can approve or decline bookings for your places.</small>
+                            </div>
+                            {notifications.some((n) => !n.IsRead) && (
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                                    onClick={handleMarkAllNotificationsRead}
+                                >
+                                    <FaCheckDouble /> Mark All Read
+                                </button>
+                            )}
+                        </div>
+
+                        {notifications.length === 0 ? (
+                            <div className="card border-0 shadow-sm rounded-4 p-5 text-center text-muted">
+                                <FaBell className="mx-auto mb-3 opacity-50" size={32} />
+                                <p className="mb-0">No notifications from Admin right now.</p>
+                            </div>
+                        ) : (
+                            <div className="d-flex flex-column gap-3">
+                                {notifications.map((n) => (
+                                    <div
+                                        key={n._id}
+                                        className={`card border-0 shadow-sm rounded-4 p-4 ${!n.IsRead ? "border-start border-4 border-primary" : ""}`}
+                                    >
+                                        <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                            <div>
+                                                <div className="d-flex align-items-center gap-2 flex-wrap">
+                                                    <h5 className="fw-bold mb-0">{n.Title}</h5>
+                                                    <span
+                                                        className={`badge ${
+                                                            n.Type === "urgent"
+                                                                ? "text-bg-danger"
+                                                                : n.Type === "reminder"
+                                                                ? "text-bg-warning"
+                                                                : "text-bg-info"
+                                                        }`}
+                                                    >
+                                                        {n.Type}
+                                                    </span>
+                                                    {!n.IsRead && <span className="badge text-bg-primary">New</span>}
+                                                </div>
+                                                <small className="text-muted">
+                                                    From Admin ({n.SenderEmail || "System"}) •{" "}
+                                                    {n.CreatedAt ? new Date(n.CreatedAt).toLocaleString() : ""}
+                                                    {n.PlaceName ? ` • ${n.PlaceName}` : ""}
+                                                </small>
+                                            </div>
+                                            <div className="d-flex gap-2">
+                                                {n.BookingType && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-primary"
+                                                        onClick={() => {
+                                                            setBookingSubTab(n.BookingType === "hotel" ? "rooms" : "tables");
+                                                            setStatusFilter("Pending");
+                                                            setActiveTab("bookings");
+                                                        }}
+                                                    >
+                                                        Review Booking
+                                                    </button>
+                                                )}
+                                                {!n.IsRead && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-outline-secondary"
+                                                        onClick={() => handleMarkNotificationRead(n._id)}
+                                                    >
+                                                        Mark Read
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <p className="mb-0">{n.Message}</p>
+                                    </div>
+                                ))}
+                            </div>
                         )}
                     </div>
                 )}
