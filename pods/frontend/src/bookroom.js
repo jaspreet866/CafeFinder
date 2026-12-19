@@ -38,7 +38,7 @@ export const BookRoom = () => {
     useEffect(() => {
         const fetchPlaces = async () => {
             try {
-                const res = await authFetch("/api/place");
+                const res = await authFetch("/api/allplaces");
                 const data = await res.json();
                 if (data.statuscode === 1 && Array.isArray(data.data)) {
                     setAllPlaces(data.data);

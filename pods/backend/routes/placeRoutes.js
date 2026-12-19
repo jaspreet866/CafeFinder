@@ -29,8 +29,8 @@ router.post("/api/place", authenticateToken, requireRole("Owner", "Admin"), uplo
                 lat: latVal,
                 lng: lngVal
             },
-            OwnerId: req.body.ownerId || "",
-            OwnerEmail: req.body.ownerEmail || ""
+            OwnerId: req.user.usrtype === "Admin" ? (req.body.ownerId || String(req.user.id)) : String(req.user.id),
+            OwnerEmail: req.user.usrtype === "Admin" ? (req.body.ownerEmail || req.user.mail || "") : (req.user.mail || "")
         });
         const response = await result.save();
         if (response) {
@@ -98,7 +98,7 @@ router.delete("/api/removeplace/:id", authenticateToken, requireRole("Owner", "A
 });
 
 router.get("/api/gaming", async (req, res) => {
-    const result = await Place.find({ Type: "6a0494a3da7b49bca4d98cf0", Gaming: true });
+    const result = await Place.find({ Gaming: true });
     if (result) {
         res.send({ statuscode: 1, data: result });
     } else {
@@ -108,11 +108,8 @@ router.get("/api/gaming", async (req, res) => {
 
 router.get("/api/gamingandcafe", async (req, res) => {
     const result = await Place.find({
-        Type: "6a0494a3da7b49bca4d98cf0",
-        $and: [
-            { Gaming: true },
-            { Meeting: true }
-        ]
+        Gaming: true,
+        Meeting: true
     });
     if (result) {
         res.send({ statuscode: 1, data: result });

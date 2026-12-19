@@ -1,53 +1,48 @@
 import { Link, useNavigate } from "react-router-dom"
-import { useEffect, useState } from "react"
+import { useContext, useEffect, useState } from "react"
 import { FaHeart, FaRegCommentDots, FaUserCircle, FaCalendarCheck } from "react-icons/fa"
 import { Rating } from "react-simple-star-rating"
-import { showError, showSuccess } from "./alerts"
+import { showConfirm, showError, showSuccess } from "./alerts"
 import { authFetch } from "./apiConfig"
+import { Context } from "./usecontext"
+import { PasswordInput } from "./PasswordInput"
 
 export const Account = () => {
     const navigate = useNavigate()
+    const { id: userId, mail: userMail } = useContext(Context)
     const [wishlist, setWishlist] = useState([])
     const [reviews, setReviews] = useState([])
     const [reservations, setReservations] = useState([])
+    const [hotelBookings, setHotelBookings] = useState([])
     const [currentPassword, setCurrentPassword] = useState("")
     const [newPassword, setNewPassword] = useState("")
     const [confirmPassword, setConfirmPassword] = useState("")
     const [changingPassword, setChangingPassword] = useState(false)
 
-    const getUser = () => {
-        try {
-            const token = JSON.parse(localStorage.getItem("data"))
-
-            if (!token) {
-                return null
-            }
-
-            const parts = token.split(".")
-
-            if (parts.length !== 3) {
-                return null
-            }
-
-            const payload = parts[1].replace(/-/g, "+").replace(/_/g, "/")
-            return JSON.parse(atob(payload))
-        }
-        catch (error) {
-            return null
-        }
-    }
-
-    const user = getUser()
-    const userEmail = user?.mail || "Guest user"
+    const userEmail = userMail || "Guest user"
     const avatarLetter = userEmail.charAt(0).toUpperCase()
+    const user = userId ? { id: userId, mail: userMail } : null
 
-    const fetchUserReservations = async (userId) => {
+    const fetchUserReservations = async (uid) => {
         try {
-            const result = await authFetch(`/api/userreservations/${userId}`)
+            const result = await authFetch(`/api/userreservations/${uid}`)
             const res = await result.json()
 
             if (res.statuscode === 1) {
-                setReservations(res.data)
+                setReservations(res.data || [])
+            }
+        } catch (e) {
+            console.error(e)
+        }
+    }
+
+    const fetchUserHotels = async (uid) => {
+        try {
+            const result = await authFetch(`/api/userhotels/${uid}`)
+            const res = await result.json()
+
+            if (res.statuscode === 1) {
+                setHotelBookings(res.data || [])
             }
         } catch (e) {
             console.error(e)
@@ -89,8 +84,6 @@ export const Account = () => {
     }
 
     useEffect(() => {
-        const userId = user?.id
-
         if (!userId) {
             return
         }
@@ -124,9 +117,18 @@ export const Account = () => {
         showWishlist()
         showReviews()
         fetchUserReservations(userId)
-    }, [user?.id])
+        fetchUserHotels(userId)
+    }, [userId])
 
     const handleCancelReservation = async (resId) => {
+        const confirmed = await showConfirm({
+            title: "Cancel Reservation?",
+            text: "Are you sure you want to cancel this table reservation?",
+            confirmButtonText: "Yes, cancel",
+            confirmButtonColor: "#e63946"
+        })
+        if (!confirmed.isConfirmed) return
+
         try {
             const result = await authFetch(`/api/cancelreservation/${resId}`, {
                 method: "delete"
@@ -136,8 +138,8 @@ export const Account = () => {
                 const res = await result.json()
                 if (res.statuscode === 1) {
                     showSuccess("Reservation Cancelled", "Your table reservation has been cancelled.")
-                    if (user?.id) {
-                        fetchUserReservations(user.id)
+                    if (userId) {
+                        fetchUserReservations(userId)
                     }
                 } else {
                     showError("Error", "Could not cancel reservation. Please try again.")
@@ -145,6 +147,35 @@ export const Account = () => {
             }
         } catch (err) {
             showError("Network Error", "Could not cancel reservation.")
+        }
+    }
+
+    const handleCancelHotel = async (bookingId) => {
+        const confirmed = await showConfirm({
+            title: "Cancel Room Booking?",
+            text: "Are you sure you want to cancel this room booking request?",
+            confirmButtonText: "Yes, cancel",
+            confirmButtonColor: "#e63946"
+        })
+        if (!confirmed.isConfirmed) return
+
+        try {
+            const result = await authFetch(`/api/cancelhotel/${bookingId}`, {
+                method: "delete"
+            })
+            if (result.ok) {
+                const res = await result.json()
+                if (res.statuscode === 1) {
+                    showSuccess("Booking Cancelled", "Your room booking request has been cancelled.")
+                    if (userId) {
+                        fetchUserHotels(userId)
+                    }
+                } else {
+                    showError("Error", "Could not cancel booking.")
+                }
+            }
+        } catch (err) {
+            showError("Network Error", "Could not cancel room booking.")
         }
     }
 
@@ -350,6 +381,88 @@ export const Account = () => {
                         </div>
                     </div>
 
+                    {/* HOTEL / ROOM BOOKINGS SECTION */}
+                    <div className="row g-4 mt-1">
+                        <div className="col-12">
+                            <div className="account-panel">
+                                <div className="account-section-head">
+                                    <div>
+                                        <p className="section-kicker">Stays</p>
+                                        <h2>My Room Bookings</h2>
+                                    </div>
+                                    <Link to="/bookroom" className="btn btn-primary btn-sm">+ Book Room</Link>
+                                </div>
+
+                                {hotelBookings.length > 0 ? (
+                                    <div className="table-responsive mt-3">
+                                        <table className="table table-hover align-middle">
+                                            <thead>
+                                                <tr>
+                                                    <th>Place</th>
+                                                    <th>Room Type</th>
+                                                    <th>Check In</th>
+                                                    <th>Check Out</th>
+                                                    <th>Status</th>
+                                                    <th className="text-end">Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {hotelBookings.map((booking) => {
+                                                    const status = booking.Status || "Pending";
+                                                    const isConfirmed = status === "Confirmed";
+                                                    const isDeclined = status === "Declined" || status === "Cancelled";
+                                                    const badgeClass = isConfirmed
+                                                        ? "text-bg-success"
+                                                        : isDeclined
+                                                        ? "text-bg-danger"
+                                                        : "text-bg-warning";
+
+                                                    return (
+                                                        <tr key={booking._id}>
+                                                            <td><strong>{booking.Placename || "Hotel Room"}</strong></td>
+                                                            <td>{booking.RoomType} ({booking.Rooms || 1})</td>
+                                                            <td>{booking.CheckIn}</td>
+                                                            <td>{booking.CheckOut}</td>
+                                                            <td>
+                                                                <span className={`badge ${badgeClass}`}>{status}</span>
+                                                                <div className="d-flex align-items-center gap-1 mt-1" style={{ fontSize: "0.72rem" }}>
+                                                                    <span className="text-success fw-semibold">Requested</span>
+                                                                    <span className="text-muted">→</span>
+                                                                    <span className={
+                                                                        isConfirmed
+                                                                            ? "text-success fw-semibold"
+                                                                            : isDeclined
+                                                                            ? "text-danger fw-semibold"
+                                                                            : "text-warning fw-semibold"
+                                                                    }>
+                                                                        {isConfirmed ? "Confirmed" : isDeclined ? status : "Awaiting Owner"}
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="text-end">
+                                                                <button
+                                                                    className="btn btn-outline-danger btn-sm"
+                                                                    onClick={() => handleCancelHotel(booking._id)}
+                                                                >
+                                                                    Cancel
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <div className="account-empty">
+                                        <p>No room bookings yet.</p>
+                                        <Link to="/bookroom" className="btn btn-primary btn-sm">Book a Room</Link>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
                     <div className="row g-4 mt-1">
                         <div className="col-lg-6">
                             <div className="account-panel h-100">
@@ -433,9 +546,7 @@ export const Account = () => {
                                 <form onSubmit={handleChangePassword} className="row g-3">
                                     <div className="col-md-4">
                                         <label className="form-label fw-semibold">Current Password</label>
-                                        <input
-                                            type="password"
-                                            className="form-control"
+                                        <PasswordInput
                                             placeholder="Enter current password"
                                             value={currentPassword}
                                             required
@@ -444,20 +555,17 @@ export const Account = () => {
                                     </div>
                                     <div className="col-md-4">
                                         <label className="form-label fw-semibold">New Password</label>
-                                        <input
-                                            type="password"
-                                            className="form-control"
+                                        <PasswordInput
                                             placeholder="At least 6 characters"
                                             value={newPassword}
                                             required
+                                            showStrength
                                             onChange={(e) => setNewPassword(e.target.value)}
                                         />
                                     </div>
                                     <div className="col-md-4">
                                         <label className="form-label fw-semibold">Confirm New Password</label>
-                                        <input
-                                            type="password"
-                                            className="form-control"
+                                        <PasswordInput
                                             placeholder="Re-enter new password"
                                             value={confirmPassword}
                                             required

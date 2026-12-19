@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom"
 import { showError, showSuccess } from "./alerts"
 import { Context } from "./usecontext"
 import { getApiUrl } from "./apiConfig"
+import { PasswordInput } from "./PasswordInput"
 
 export const Login = () => {
     const [email, setemail] = useState("")
@@ -76,12 +77,11 @@ export const Login = () => {
                                             Forgot password?
                                         </Link>
                                     </div>
-                                    <input
-                                        className="form-control"
-                                        type="password"
+                                    <PasswordInput
                                         placeholder="Enter password"
                                         value={pass}
                                         required
+                                        autoComplete="current-password"
                                         onChange={(e) => setpass(e.target.value)}
                                     />
                                 </div>

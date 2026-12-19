@@ -4,6 +4,7 @@ import 'aos/dist/aos.css';
 import 'leaflet/dist/leaflet.css';
 import './index.css';
 import App from './App';
+import { ErrorBoundary } from './ErrorBoundary';
 import reportWebVitals from './reportWebVitals';
 import { BrowserRouter } from 'react-router-dom';
 
@@ -11,7 +12,9 @@ const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
  <BrowserRouter>
   <React.StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>
  </BrowserRouter>
 );

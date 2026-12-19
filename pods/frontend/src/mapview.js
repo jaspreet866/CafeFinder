@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import L from "leaflet";
 import { Link } from "react-router-dom";
-import { FaLocationArrow, FaCoffee, FaSearch, FaStar } from "react-icons/fa";
+import { FaLocationArrow, FaCoffee, FaSearch, FaStar, FaWifi, FaGamepad, FaUsers } from "react-icons/fa";
 import { getApiUrl } from "./apiConfig";
 import { showInfo } from "./alerts";
 
@@ -34,6 +34,13 @@ export const MapView = () => {
     const [radiusFilter, setRadiusFilter] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+    const [amenityFilters, setAmenityFilters] = useState([]);
+
+    const toggleMapAmenity = (key) => {
+        setAmenityFilters((prev) =>
+            prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+        );
+    };
 
     // Debounce search query to prevent map re-renders on every keystroke
     useEffect(() => {
@@ -51,11 +58,18 @@ export const MapView = () => {
             if (data.statuscode === 1 && Array.isArray(data.data)) {
                 // Ensure coordinates fallback if missing
                 const formatted = data.data.map((place, idx) => {
-                    let lat = place.Location?.lat;
-                    let lng = place.Location?.lng;
+                    let lat = Number(place.Location?.lat);
+                    let lng = Number(place.Location?.lng);
 
-                    // Fallbacks spread around central Delhi/cities if coordinates weren't set
-                    if (!lat || !lng || (lat === 0 && lng === 0)) {
+                    const isValidCoord =
+                        Number.isFinite(lat) &&
+                        Number.isFinite(lng) &&
+                        Math.abs(lat) <= 90 &&
+                        Math.abs(lng) <= 180 &&
+                        !(lat === 0 && lng === 0);
+
+                    // Deterministic fallback around central Delhi/NCR if coordinates weren't set or invalid
+                    if (!isValidCoord) {
                         const offsets = [
                             [28.6139, 77.2090], // Connaught Place
                             [28.5355, 77.2410], // Saket
@@ -67,14 +81,15 @@ export const MapView = () => {
                             [28.6989, 77.1384], // Rohini
                         ];
                         const fallback = offsets[idx % offsets.length];
-                        lat = fallback[0] + (Math.random() - 0.5) * 0.02;
-                        lng = fallback[1] + (Math.random() - 0.5) * 0.02;
+                        const spread = ((idx % 7) - 3) * 0.0025;
+                        lat = fallback[0] + spread;
+                        lng = fallback[1] - spread;
                     }
 
                     return {
                         ...place,
-                        lat: Number(lat),
-                        lng: Number(lng),
+                        lat,
+                        lng,
                     };
                 });
                 setPlaces(formatted);
@@ -90,23 +105,44 @@ export const MapView = () => {
 
     // Initialize Leaflet Map
     useEffect(() => {
-        if (!mapContainerRef.current || mapInstanceRef.current) return;
+        const container = mapContainerRef.current;
+        if (!container || mapInstanceRef.current) return;
 
         const defaultCenter = [28.6139, 77.2090]; // Delhi center default
-        const map = L.map(mapContainerRef.current, {
+        const map = L.map(container, {
             center: defaultCenter,
             zoom: 12,
             zoomControl: false,
         });
 
-        // Modern Clean Map Tiles (OpenStreetMap / CartoDB Positron)
-        L.tileLayer(
-            "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+        // Primary OpenStreetMap tiles with automatic CARTO Voyager fallback on error
+        let fallbackActive = false;
+        let errorCount = 0;
+
+        const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            maxZoom: 19,
+        });
+
+        const cartoLayer = L.tileLayer(
+            "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
             {
                 attribution: '&copy; <a href="https://carto.com/">CARTO</a>',
+                subdomains: "abcd",
                 maxZoom: 19,
             }
-        ).addTo(map);
+        );
+
+        osmLayer.on("tileerror", () => {
+            errorCount += 1;
+            if (!fallbackActive && errorCount >= 3) {
+                fallbackActive = true;
+                map.removeLayer(osmLayer);
+                cartoLayer.addTo(map);
+            }
+        });
+
+        osmLayer.addTo(map);
 
         L.control.zoom({ position: "bottomright" }).addTo(map);
 
@@ -114,9 +150,30 @@ export const MapView = () => {
         markersLayerRef.current = markersLayer;
         mapInstanceRef.current = map;
 
+        // Force Leaflet to recalculate container dimensions after layout/animations settle
+        const invalidate = () => {
+            if (mapInstanceRef.current) {
+                mapInstanceRef.current.invalidateSize({ animate: false });
+            }
+        };
+        const t1 = setTimeout(invalidate, 150);
+        const t2 = setTimeout(invalidate, 500);
+        window.addEventListener("resize", invalidate);
+
+        let resizeObserver = null;
+        if (typeof ResizeObserver !== "undefined") {
+            resizeObserver = new ResizeObserver(invalidate);
+            resizeObserver.observe(container);
+        }
+
         return () => {
+            clearTimeout(t1);
+            clearTimeout(t2);
+            window.removeEventListener("resize", invalidate);
+            if (resizeObserver) resizeObserver.disconnect();
             map.remove();
             mapInstanceRef.current = null;
+            markersLayerRef.current = null;
         };
     }, []);
 
@@ -163,38 +220,46 @@ export const MapView = () => {
         );
     };
 
-    // Calculate distance and filter places
-    const placesWithDistance = places.map((place) => {
-        const distance = userLocation
-            ? calculateDistance(userLocation.lat, userLocation.lng, place.lat, place.lng)
-            : null;
-        return { ...place, distance: distance ? parseFloat(distance) : null };
-    });
-
-    // Filter by debounced search and radius
-    const filteredPlaces = placesWithDistance
-        .filter((place) => {
-            const matchesQuery =
-                debouncedSearchQuery === "" ||
-                place.Placename?.toLowerCase().includes(debouncedSearchQuery.toLowerCase()) ||
-                place.City?.toLowerCase().includes(debouncedSearchQuery.toLowerCase()) ||
-                place.Address?.toLowerCase().includes(debouncedSearchQuery.toLowerCase());
-
-            if (!matchesQuery) return false;
-
-            if (radiusFilter !== "all" && userLocation) {
-                const maxKm = parseFloat(radiusFilter);
-                if (place.distance === null || place.distance > maxKm) return false;
-            }
-
-            return true;
-        })
-        .sort((a, b) => {
-            if (a.distance !== null && b.distance !== null) {
-                return a.distance - b.distance;
-            }
-            return 0;
+    // Calculate distance and filter places (memoized so markers don't reset on every render)
+    const filteredPlaces = useMemo(() => {
+        const withDistance = places.map((place) => {
+            const distance = userLocation
+                ? calculateDistance(userLocation.lat, userLocation.lng, place.lat, place.lng)
+                : null;
+            return { ...place, distance: distance ? parseFloat(distance) : null };
         });
+
+        return withDistance
+            .filter((place) => {
+                const matchesQuery =
+                    debouncedSearchQuery === "" ||
+                    place.Placename?.toLowerCase().includes(debouncedSearchQuery.toLowerCase()) ||
+                    place.City?.toLowerCase().includes(debouncedSearchQuery.toLowerCase()) ||
+                    place.Address?.toLowerCase().includes(debouncedSearchQuery.toLowerCase());
+
+                if (!matchesQuery) return false;
+
+                if (radiusFilter !== "all" && userLocation) {
+                    const maxKm = parseFloat(radiusFilter);
+                    if (place.distance === null || place.distance > maxKm) return false;
+                }
+
+                if (amenityFilters.length > 0) {
+                    const matchesAmenities = amenityFilters.every(
+                        (key) => place[key] === true || place[key] === "true"
+                    );
+                    if (!matchesAmenities) return false;
+                }
+
+                return true;
+            })
+            .sort((a, b) => {
+                if (a.distance !== null && b.distance !== null) {
+                    return a.distance - b.distance;
+                }
+                return 0;
+            });
+    }, [places, userLocation, debouncedSearchQuery, radiusFilter, amenityFilters]);
 
     // Render Markers on Map
     useEffect(() => {
@@ -203,6 +268,7 @@ export const MapView = () => {
         markersLayerRef.current.clearLayers();
 
         filteredPlaces.forEach((place) => {
+            if (!Number.isFinite(place.lat) || !Number.isFinite(place.lng)) return;
             const isSelected = selectedPlace?._id === place._id;
 
             const customIcon = L.divIcon({
@@ -224,14 +290,14 @@ export const MapView = () => {
 
             const popupContent = `
                 <div class="map-popup-card">
-                    <img src="${place.Image?.[0] || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24'}" alt="${place.Placename}" class="map-popup-img" />
+                    <img src="${place.Image?.[0] || "https://images.unsplash.com/photo-1554118811-1e0d58224f24"}" alt="${place.Placename}" class="map-popup-img" />
                     <div class="map-popup-body">
                         <h6 class="map-popup-title">${place.Placename}</h6>
                         <div class="map-popup-rating">
                             ⭐ ${place.Rating || "4.5"} ${place.City ? `• ${place.City}` : ""}
                         </div>
                         <p class="map-popup-address">${place.Address || ""}</p>
-                        ${place.distance ? `<div class="map-popup-distance">📍 ${place.distance} km away</div>` : ""}
+                        ${place.distance !== null ? `<div class="map-popup-distance">📍 ${place.distance} km away</div>` : ""}
                         <a href="/place/${place._id}" class="btn btn-sm btn-primary w-100 mt-2">View Cafe & Menu</a>
                     </div>
                 </div>
@@ -245,15 +311,21 @@ export const MapView = () => {
 
             markersLayerRef.current.addLayer(marker);
         });
+    }, [filteredPlaces, selectedPlace]);
 
-        // Fit map bounds if places exist
+    // Fit map bounds only when filtered places change (not when selecting a pin)
+    useEffect(() => {
+        if (!mapInstanceRef.current || !markersLayerRef.current) return;
+        const map = mapInstanceRef.current;
         if (filteredPlaces.length > 0 && !userLocation) {
             const group = L.featureGroup(markersLayerRef.current.getLayers());
-            if (group.getBounds().isValid()) {
-                mapInstanceRef.current.fitBounds(group.getBounds(), { padding: [40, 40], maxZoom: 14 });
+            const bounds = group.getBounds();
+            if (bounds.isValid()) {
+                map.invalidateSize({ animate: false });
+                map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
             }
         }
-    }, [filteredPlaces, selectedPlace, userLocation]);
+    }, [filteredPlaces, userLocation]);
 
     // Pan to place when clicked from list
     const handleSelectPlaceFromList = (place) => {
@@ -322,8 +394,25 @@ export const MapView = () => {
                             )}
                         </div>
                     </div>
-                    <div className="col-md-4 col-lg-6 text-md-end mt-2 mt-md-0 d-flex align-items-center justify-content-md-end">
-                        <span className="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill">
+                    <div className="col-md-4 col-lg-6 mt-2 mt-md-0 d-flex flex-wrap align-items-center justify-content-md-end gap-2">
+                        {[
+                            { key: "WiFi", label: "WiFi", icon: <FaWifi /> },
+                            { key: "Gaming", label: "Gaming", icon: <FaGamepad /> },
+                            { key: "Meeting", label: "Meeting", icon: <FaUsers /> }
+                        ].map((opt) => {
+                            const active = amenityFilters.includes(opt.key);
+                            return (
+                                <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() => toggleMapAmenity(opt.key)}
+                                    className={`theme-chip ${active ? "active" : ""}`}
+                                >
+                                    {opt.icon} {opt.label}
+                                </button>
+                            );
+                        })}
+                        <span className="theme-chip-badge">
                             Showing {filteredPlaces.length} cafes on map
                         </span>
                     </div>

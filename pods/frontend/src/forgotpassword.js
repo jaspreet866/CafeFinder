@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { showError, showSuccess } from "./alerts";
 import { getApiUrl } from "./apiConfig";
+import { PasswordInput } from "./PasswordInput";
 
 export const ForgotPassword = () => {
     const [searchParams] = useSearchParams();
@@ -132,23 +133,22 @@ export const ForgotPassword = () => {
                                 </div>
                                 <div className="mb-3">
                                     <label className="form-label fw-semibold">New Password</label>
-                                    <input
-                                        className="form-control"
-                                        type="password"
+                                    <PasswordInput
                                         placeholder="At least 6 characters"
                                         value={newPassword}
                                         required
+                                        showStrength
+                                        autoComplete="new-password"
                                         onChange={(e) => setNewPassword(e.target.value)}
                                     />
                                 </div>
                                 <div className="mb-4">
                                     <label className="form-label fw-semibold">Confirm Password</label>
-                                    <input
-                                        className="form-control"
-                                        type="password"
+                                    <PasswordInput
                                         placeholder="Re-enter new password"
                                         value={confirmPassword}
                                         required
+                                        autoComplete="new-password"
                                         onChange={(e) => setConfirmPassword(e.target.value)}
                                     />
                                 </div>

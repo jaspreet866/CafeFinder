@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Rating } from "react-simple-star-rating"
 import AOS from "aos"
+import { FaSearch, FaWifi, FaGamepad, FaUsers, FaTimes } from "react-icons/fa"
 import { MapView } from "./mapview"
 import { getApiUrl } from "./apiConfig"
 
@@ -35,14 +36,19 @@ const useTypewriter = (words, speed = 120, delay = 1500) => {
 export const Main = () => {
     const typedText = useTypewriter(["Work", "Meetings", "Breaks", "Focus"], 120, 1500);
     const [data, setd] = useState([])
+    const [allPlaces, setAllPlaces] = useState([])
     const [d3, setd3] = useState([])
     const [d4, setd4] = useState([])
     const [loadingPlaces, setLoadingPlaces] = useState(true)
     const [loadingCategories, setLoadingCategories] = useState(true)
+    const [heroSearch, setHeroSearch] = useState("")
+    const [selectedCategory, setSelectedCategory] = useState("")
+    const [activeAmenities, setActiveAmenities] = useState([])
     const carouselRef = useRef(null)
 
     useEffect(() => {
         show()
+        showAll()
         show3()
         show4()
     }, [])
@@ -81,6 +87,60 @@ export const Main = () => {
             setLoadingPlaces(false)
         }
     }
+
+    const showAll = async () => {
+        try {
+            const result = await fetch(getApiUrl("/api/allplaces"), {
+                method: "get"
+            })
+            if (result) {
+                const res = await result.json()
+                if (res.statuscode === 1) {
+                    setAllPlaces(res.data || [])
+                }
+            }
+        } catch (e) {
+            console.error(e)
+        }
+    }
+
+    const toggleAmenityFilter = (key) => {
+        setActiveAmenities((prev) =>
+            prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+        )
+    }
+
+    const handleHeroSearchSubmit = (e) => {
+        e.preventDefault()
+        const el = document.getElementById("popular-cafes")
+        if (el) el.scrollIntoView({ behavior: "smooth" })
+    }
+
+    const isFilteringPlaces =
+        Boolean(heroSearch.trim()) ||
+        Boolean(selectedCategory) ||
+        activeAmenities.length > 0
+
+    const displayedPlaces = useMemo(() => {
+        const source = isFilteringPlaces ? (allPlaces.length > 0 ? allPlaces : data) : data
+        const q = heroSearch.trim().toLowerCase()
+        return source.filter((a) => {
+            if (selectedCategory && String(a.Type) !== String(selectedCategory)) {
+                return false
+            }
+            if (q) {
+                const matchesText =
+                    (a.Placename || "").toLowerCase().includes(q) ||
+                    (a.City || "").toLowerCase().includes(q) ||
+                    (a.Address || "").toLowerCase().includes(q)
+                if (!matchesText) return false
+            }
+            if (activeAmenities.length > 0) {
+                return activeAmenities.every((key) => a[key] === true || a[key] === "true")
+            }
+            return true
+        })
+    }, [allPlaces, data, heroSearch, selectedCategory, activeAmenities, isFilteringPlaces])
 
     const show3 = async () => {
         try {
@@ -157,19 +217,19 @@ export const Main = () => {
         {
             title: "Cafe Workspaces",
             text: "Settle into comfortable cafes with WiFi, ratings, locations, and table booking details in one place.",
-            value: data.length,
+            value: loadingPlaces ? "—" : (allPlaces.length || data.length),
             label: "Places listed"
         },
         {
             title: "Gaming Cafes",
             text: "Find cafes that support focused work and a quick gaming break when the day needs more energy.",
-            value: d3.length,
+            value: loadingPlaces ? "—" : d3.length,
             label: "Gaming picks"
         },
         {
             title: "Easy Discovery",
             text: "Browse by category, compare addresses, and open directions before you choose where to go.",
-            value: d4.length,
+            value: loadingCategories ? "—" : d4.length,
             label: "Categories"
         }
     ]
@@ -208,6 +268,68 @@ export const Main = () => {
                         <p className="hero-subtitle mb-4">
                             WorkWave helps you discover premium cafes, high-speed coworking desks, and meeting rooms that fit your lifestyle. Calm seating, verified WiFi, and table bookings are just a tap away.
                         </p>
+                        <form onSubmit={handleHeroSearchSubmit} className="mb-3">
+                            <div className="hero-search-shell">
+                                <FaSearch className="hero-search-icon" aria-hidden="true" />
+                                <input
+                                    type="text"
+                                    className="form-control hero-search-input"
+                                    placeholder="Search cafe, city, or area..."
+                                    value={heroSearch}
+                                    onChange={(e) => setHeroSearch(e.target.value)}
+                                    aria-label="Search cafes by name, city, or area"
+                                />
+                                <span className="hero-search-divider" aria-hidden="true"></span>
+                                <select
+                                    className="form-select hero-search-select"
+                                    value={selectedCategory}
+                                    onChange={(e) => setSelectedCategory(e.target.value)}
+                                    aria-label="Filter by category"
+                                >
+                                    <option value="">All Categories</option>
+                                    {d4.map((cat) => (
+                                        <option key={cat._id} value={cat._id}>
+                                            {cat.Type}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button className="btn btn-primary hero-search-btn" type="submit">
+                                    Search
+                                </button>
+                            </div>
+                        </form>
+                        <div className="d-flex flex-wrap align-items-center gap-2 mb-4">
+                            {[
+                                { key: "WiFi", label: "WiFi", icon: <FaWifi /> },
+                                { key: "Gaming", label: "Gaming", icon: <FaGamepad /> },
+                                { key: "Meeting", label: "Meeting Rooms", icon: <FaUsers /> }
+                            ].map((item) => {
+                                const active = activeAmenities.includes(item.key)
+                                return (
+                                    <button
+                                        key={item.key}
+                                        type="button"
+                                        onClick={() => toggleAmenityFilter(item.key)}
+                                        className={`theme-chip ${active ? "active" : ""}`}
+                                    >
+                                        {item.icon} {item.label}
+                                    </button>
+                                )
+                            })}
+                            {isFilteringPlaces && (
+                                <button
+                                    type="button"
+                                    className="theme-chip theme-chip-clear"
+                                    onClick={() => {
+                                        setHeroSearch("")
+                                        setSelectedCategory("")
+                                        setActiveAmenities([])
+                                    }}
+                                >
+                                    <FaTimes /> Clear
+                                </button>
+                            )}
+                        </div>
                         <div className="d-flex flex-column flex-sm-row gap-3">
                             <a href="#popular-cafes" className="btn btn-primary px-4 py-3 shadow">
                                 Explore Cafes
@@ -332,9 +454,24 @@ export const Main = () => {
 
         <section className="content-section" id="popular-cafes">
             <div className="container">
-                <div className="section-heading" data-aos="fade-up">
-                    <p className="section-kicker">Popular places</p>
-                    <h1>Newly Added Places</h1>
+                <div className="section-heading d-flex flex-wrap justify-content-between align-items-end gap-2" data-aos="fade-up">
+                    <div className="text-start">
+                        <p className="section-kicker">{isFilteringPlaces ? "Filtered results" : "Popular places"}</p>
+                        <h1 className="mb-0">{isFilteringPlaces ? `Matching Places (${displayedPlaces.length})` : "Newly Added Places"}</h1>
+                    </div>
+                    {isFilteringPlaces && (
+                        <button
+                            type="button"
+                            className="theme-chip theme-chip-clear"
+                            onClick={() => {
+                                setHeroSearch("")
+                                setSelectedCategory("")
+                                setActiveAmenities([])
+                            }}
+                        >
+                            <FaTimes /> Clear Filters
+                        </button>
+                    )}
                 </div>
                 <div className="row g-4">
                     {loadingPlaces ? (
@@ -352,12 +489,14 @@ export const Main = () => {
                                 </div>
                             </div>
                         ))
-                    ) : data.length > 0 ? (
-                        data.map(renderPlaceCard)
+                    ) : displayedPlaces.length > 0 ? (
+                        displayedPlaces.map(renderPlaceCard)
                     ) : (
                         <div className="col-12">
                             <div className="text-center text-muted py-4">
-                                No places listed yet. Check back soon!
+                                {isFilteringPlaces
+                                    ? "No places match your search or selected amenities."
+                                    : "No places listed yet. Check back soon!"}
                             </div>
                         </div>
                     )}

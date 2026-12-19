@@ -1,5 +1,6 @@
 const express = require("express");
 const Review = require("../models/Review");
+const Place = require("../models/Place");
 const { upload } = require("../config/cloudinary");
 const { authenticateToken, requireRole, isSelfOrAdmin } = require("../middleware/auth");
 
@@ -15,7 +16,7 @@ router.post("/api/review", authenticateToken, upload.array("images", 5), async (
             Email: req.body.usermail,
             Msg: req.body.msg,
             Rating: Number(req.body.rating2) || 5,
-            UserID: req.body.id || "",
+            UserID: String(req.user.id),
             Images: uploadedImages,
             Likes: 0,
             LikedBy: [],
@@ -112,6 +113,16 @@ router.post("/api/review/:id/reply", authenticateToken, requireRole("Owner", "Ad
         const { reply } = req.body;
         const rev = await Review.findById(req.params.id);
         if (!rev) return res.status(404).send({ statuscode: 0, message: "Review not found" });
+
+        if (req.user.usrtype !== "Admin") {
+            const pl = rev.ID ? await Place.findById(rev.ID).catch(() => null) : null;
+            const isOwner = Boolean(
+                pl && (String(pl.OwnerId) === String(req.user.id) || (pl.OwnerEmail && pl.OwnerEmail === req.user.mail))
+            );
+            if (!isOwner) {
+                return res.status(403).send({ statuscode: 0, message: "Forbidden: you do not own this place" });
+            }
+        }
 
         rev.OwnerReply = {
             text: reply,

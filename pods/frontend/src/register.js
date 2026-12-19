@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { showError, showSuccess } from "./alerts"
 import { getApiUrl } from "./apiConfig"
+import { PasswordInput } from "./PasswordInput"
 import { FaUser, FaStore } from "react-icons/fa"
 
 export const Register = () => {
@@ -118,12 +119,12 @@ export const Register = () => {
 
                                 <div className="mb-4">
                                     <label className="form-label fw-semibold">Password</label>
-                                    <input
-                                        type="password"
-                                        className="form-control"
+                                    <PasswordInput
                                         placeholder="Choose a strong password"
                                         value={pass}
                                         required
+                                        showStrength
+                                        autoComplete="new-password"
                                         onChange={(e) => setpass(e.target.value)}
                                     />
                                 </div>

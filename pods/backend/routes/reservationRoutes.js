@@ -31,7 +31,7 @@ router.post("/api/reservation", authenticateToken, async (req, res) => {
             Guests: Number(req.body.guest) || 1,
             Date: req.body.date,
             Phone: Number(req.body.phone) || 0,
-            UserID: req.body.userId || req.body.id || "",
+            UserID: String(req.user.id),
             PlaceID: req.body.placeId || "",
             Placename: req.body.placename || req.body.placeName || "General Table",
             TimeSlot: req.body.timeSlot || "12:00 PM - 02:00 PM",
@@ -99,12 +99,30 @@ router.delete("/api/cancelreservation/:id", authenticateToken, async (req, res) 
 });
 
 router.post("/api/updatereservationstatus", authenticateToken, requireRole("Owner", "Admin"), async (req, res) => {
-    const { id, status } = req.body;
-    const result = await Reservation.updateOne({ _id: id }, { $set: { Status: status } });
-    if (result.modifiedCount > 0) {
-        res.send({ statuscode: 1 });
-    } else {
-        res.send({ statuscode: 0 });
+    try {
+        const { id, status } = req.body;
+        const booking = await Reservation.findById(id);
+        if (!booking) return res.status(404).send({ statuscode: 0, message: "Reservation not found" });
+
+        if (req.user.usrtype !== "Admin") {
+            let isOwner =
+                String(booking.OwnerId) === String(req.user.id) ||
+                (booking.OwnerEmail && booking.OwnerEmail === req.user.mail);
+            if (!isOwner && booking.PlaceID) {
+                const pl = await Place.findById(booking.PlaceID).catch(() => null);
+                isOwner = Boolean(
+                    pl && (String(pl.OwnerId) === String(req.user.id) || (pl.OwnerEmail && pl.OwnerEmail === req.user.mail))
+                );
+            }
+            if (!isOwner) {
+                return res.status(403).send({ statuscode: 0, message: "Forbidden: you do not own this place" });
+            }
+        }
+
+        const result = await Reservation.updateOne({ _id: id }, { $set: { Status: status } });
+        res.send({ statuscode: result.modifiedCount > 0 ? 1 : 0 });
+    } catch (err) {
+        res.status(500).send({ statuscode: 0, message: err.message });
     }
 });
 

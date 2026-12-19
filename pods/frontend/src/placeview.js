@@ -377,7 +377,7 @@ export const PlaceView = () => {
 
     return (
         <>
-            <div className="container py-5 place-detail">
+            <div className="container py-5 place-detail" style={{ paddingBottom: "96px" }}>
                 {/* HERO OVERVIEW */}
                 <div className="row g-4 g-lg-5 align-items-start">
                     {/* LEFT SIDE: PHOTO GALLERY */}
@@ -386,8 +386,9 @@ export const PlaceView = () => {
                             <img
                                 src={img || "https://images.unsplash.com/photo-1554118811-1e0d58224f24"}
                                 alt={name}
-                                className="img-fluid main-img w-100"
-                                style={{ maxHeight: "420px", objectFit: "cover" }}
+                                className="img-fluid main-img w-100 gallery-clickable"
+                                style={{ maxHeight: "420px", objectFit: "cover", cursor: "zoom-in" }}
+                                onClick={() => setLightboxImg(img || "https://images.unsplash.com/photo-1554118811-1e0d58224f24")}
                             />
                         </div>
                         <div className="row g-2 g-md-3 mt-2">
@@ -397,8 +398,9 @@ export const PlaceView = () => {
                                         <img
                                             src={item}
                                             alt="gallery"
-                                            className="img-fluid sub-img w-100"
-                                            style={{ height: "100px", objectFit: "cover" }}
+                                            className="img-fluid sub-img w-100 gallery-clickable"
+                                            style={{ height: "100px", objectFit: "cover", cursor: "zoom-in" }}
+                                            onClick={() => setLightboxImg(item)}
                                         />
                                     </div>
                                 </div>
@@ -874,7 +876,45 @@ export const PlaceView = () => {
                 )}
             </div>
 
-            {/* LIGHTBOX MODAL FOR REVIEW PHOTOS */}
+            {/* STICKY BOOKING SUMMARY BAR */}
+            {name && (
+                <div className="place-sticky-bar">
+                    <div className="container d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div className="d-none d-md-flex flex-column min-w-0">
+                            <strong className="text-truncate">{name}</strong>
+                            <small className="text-muted">
+                                {cartCount > 0 ? `${cartCount} pre-order item(s) • ₹${cartTotal}` : (city || "Ready to book")}
+                            </small>
+                        </div>
+                        <div className="d-flex align-items-center gap-2 ms-auto w-100 w-md-auto justify-content-end">
+                            <button
+                                type="button"
+                                className="btn btn-outline-secondary btn-sm px-3 d-inline-flex align-items-center gap-1"
+                                onClick={() => {
+                                    setActiveSection("menu");
+                                    window.scrollTo({ top: 380, behavior: "smooth" });
+                                }}
+                            >
+                                <FaUtensils /> Menu {cartCount > 0 ? `(${cartCount})` : ""}
+                            </button>
+                            <Link
+                                to={`/bookroom?placeId=${prr}&name=${encodeURIComponent(name)}`}
+                                className="btn btn-outline-primary btn-sm px-3"
+                            >
+                                Book Room
+                            </Link>
+                            <Link
+                                to={`/reserve?placeId=${prr}&name=${encodeURIComponent(name)}`}
+                                className="btn btn-primary btn-sm px-3 fw-semibold"
+                            >
+                                Book Table
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* LIGHTBOX MODAL FOR PHOTOS */}
             {lightboxImg && (
                 <div
                     className="modal show d-block"

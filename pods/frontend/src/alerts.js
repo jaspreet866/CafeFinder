@@ -1,4 +1,3 @@
-
 import Swal from "sweetalert2"
 
 const getBaseOptions = () => {
@@ -49,4 +48,26 @@ export const showWarning = (title, text = "") => {
 
 export const showInfo = (title, text = "") => {
   return showToast("info", title, text)
+}
+
+export const showConfirm = ({
+  title,
+  text = "",
+  confirmButtonText = "Confirm",
+  cancelButtonText = "Cancel",
+  icon = "question",
+  confirmButtonColor
+}) => {
+  const base = getBaseOptions()
+  return Swal.fire({
+    ...base,
+    icon,
+    title,
+    text,
+    showCancelButton: true,
+    confirmButtonText,
+    cancelButtonText,
+    confirmButtonColor: confirmButtonColor || base.confirmButtonColor,
+    cancelButtonColor: "#64748b"
+  })
 }

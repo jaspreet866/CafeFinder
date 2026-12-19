@@ -3,6 +3,7 @@ const cors = require("cors");
 require("dotenv").config();
 
 const { connectDatabase } = require("./config/db");
+const { securityHeaders, createRateLimiter } = require("./middleware/security");
 
 const healthRoutes = require("./routes/healthRoutes");
 const authRoutes = require("./routes/authRoutes");
@@ -45,7 +46,23 @@ app.use(
         allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"]
     })
 );
+app.set("trust proxy", 1);
+app.use(securityHeaders);
 app.use(express.json());
+
+const authLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    message: "Too many auth attempts. Please wait a few minutes and try again."
+});
+const chatLimiter = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    max: 40,
+    message: "Too many chat requests. Please wait a moment."
+});
+
+app.use(["/api/login", "/api/register", "/api/forgot-password", "/api/reset-password"], authLimiter);
+app.use("/api/chat", chatLimiter);
 
 app.use(healthRoutes);
 app.use(authRoutes);
@@ -59,6 +76,23 @@ app.use(hotelRoutes);
 app.use(coworkRoutes);
 app.use(wishlistRoutes);
 app.use(chatRoutes);
+
+// 404 handler for unknown API routes
+app.use("/api", (req, res) => {
+    res.status(404).json({ statuscode: 0, message: "API route not found" });
+});
+
+// Global error handler
+app.use((err, req, res, next) => {
+    console.error("Unhandled server error:", err.message);
+    if (err.message === "Not allowed by CORS") {
+        return res.status(403).json({ statuscode: 0, message: "Origin not allowed by CORS" });
+    }
+    res.status(err.status || 500).json({
+        statuscode: 0,
+        message: process.env.NODE_ENV === "production" ? "Internal server error" : err.message
+    });
+});
 
 app.listen(port, "0.0.0.0", () => {
     console.log(`connected to the server on port ${port}`);
